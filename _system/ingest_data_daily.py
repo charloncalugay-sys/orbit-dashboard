@@ -16,7 +16,9 @@ Design: immutable archive
 Source
 ------
   Folder : ORBIT DAILY PROD VIRT\*.xlsx
-  Sheet  : Sheet1 ONLY (Nov_16 and MTD are summary pivots -- ignored).
+  Sheet  : the per-day data sheet, detected by header (col E = shift_date);
+           Sheet1 preferred. Tab names drift (Sheet1 / Sheet2); summary
+           pivots (Nov_16 / MTD) lack shift_date and are ignored.
   Columns bind BY POSITION (A-I) with a header sanity warning:
 
       A  Department / Function        (payment_integrity[r_dept])
@@ -180,18 +182,29 @@ new_rows = []
 for fname in xlsx_files:
     fp = os.path.join(DAILY_DIR, fname)
     file_added = 0
-    wb = openpyxl.load_workbook(fp, read_only=True, data_only=True)
-    if SHEET not in wb.sheetnames:
-        print('  [WARN] %s has no Sheet1 -- skipped (%s)' % (fname, wb.sheetnames))
+    try:
+        wb = openpyxl.load_workbook(fp, read_only=True, data_only=True)
+    except PermissionError:
+        print('  [WARN] %s is locked (open in Excel?) -- close it and re-run. Skipped.' % fname)
+        continue
+    # Locate the per-day data sheet by header (col E = shift_date), not by
+    # name -- the export's tab name drifts (Sheet1 / Sheet2 / ...).
+    # Summary pivots (Nov_16 / MTD) never carry shift_date in col E.
+    def _is_data(sn):
+        h = next(wb[sn].iter_rows(max_row=1, values_only=True), None)
+        return bool(h) and len(h) > 4 and 'shift_date' in str(h[4] or '').lower()
+    cands = sorted(wb.sheetnames, key=lambda sn: sn != SHEET)   # Sheet1 first
+    sheet = next((sn for sn in cands if _is_data(sn)), None)
+    if sheet is None:
+        print('  [WARN] %s has no sheet with shift_date in col E -- skipped (%s)'
+              % (fname, wb.sheetnames))
         wb.close()
         continue
-    ws = wb[SHEET]
+    if sheet != SHEET:
+        print('  [INFO] %s: using data sheet %r' % (fname, sheet))
+    ws = wb[sheet]
     it = ws.iter_rows(values_only=True)
     hdr = next(it, None)
-    # Header sanity check (positional contract A-I)
-    if hdr and 'shift_date' not in str(hdr[4] or '').lower():
-        print('  [WARN] %s header col E is %r -- expected shift_date. '
-              'Positional binding still applied; verify column drift!' % (fname, hdr[4]))
     for r in it:
         if r is None or len(r) < 6:
             continue
