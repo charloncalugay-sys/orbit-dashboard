@@ -9,7 +9,6 @@
 #   3. Rebuild orbit-data.js
 #   4. Verify deployment folder + confirm app files untouched
 #   5. Git commit + push -> Vercel deploys orbit-dashboard-pi.vercel.app
-#      5b. git pull --ff-only syncs the SharePoint mirror clone (Folder B)
 #      5c. optional Vercel deploy-hook + version.json freshness poll
 #   6. Open (or reload) the production URL in the default browser
 #
@@ -32,24 +31,14 @@
 # ============================================================
 
 # ── SOURCE OF TRUTH  -  Folder A ──────────────────────────────────────────────
-# The ONLY place Refresh_ORBIT may run. Folder B (SharePoint team-site sync
-# under T-Payment Integrity\Cha\ORBIT) is a read-only mirror that receives
-# published artifacts via git pull after every successful push (see STEP 5).
+# The ONLY place Refresh_ORBIT may run. The former SharePoint mirror
+# (Folder B, T-Payment Integrity\Cha\ORBIT) was retired 2026-11-30 -
+# Vercel (deployed from this repo) is the single published copy.
 $WORKBOOK  = "C:\Users\AL70683\OneDrive - Elevance Health\IGNITE PROJECTS\ORBIT\PI DI Dashboard.xlsx"
 $ROSTER    = "C:\Users\AL70683\OneDrive - Elevance Health\IGNITE PROJECTS\TEMPUS\CGS SBF PI Roster 08.10.26.xlsx"
 $DASH_DIR  = "C:\Users\AL70683\OneDrive - Elevance Health\IGNITE PROJECTS\ORBIT\ORBIT DASH"
 $SYS_DIR   = "$DASH_DIR\_system"   # backend/admin files - not exposed to end users
 $HTML_FILE = "$DASH_DIR\ORBIT.html"
-
-# Mirror clone (Folder B)  -  pulled after each push; NEVER refreshed locally.
-$MIRROR_ORBIT = "C:\Users\AL70683\Elevance Health\T-Payment Integrity 2025 - 2026 - IGNITE\Cha\ORBIT"
-$MIRROR_DASH  = "$MIRROR_ORBIT\ORBIT DASH"
-$MIRROR_ROOT_FILES = @(
-    "ORBIT_Leadership.xlsx",
-    "PI DI Dashboard.xlsx",
-    "Refresh_ORBIT.bat",
-    "Refresh_ORBIT.ps1"
-)
 
 # Safety guard: refuse to run inside the mirror copy.
 if ($PSScriptRoot -like "*T-Payment Integrity*") {
@@ -945,43 +934,6 @@ if (-not (Test-Path $GIT)) {
             if ($LASTEXITCODE -eq 0) {
                 Log "  Pushed to GitHub. Pages will update within ~60 seconds." Green
                 Log "  Live URL: $ORBIT_URL" Cyan
-
-                # ── STEP 5b: mirror to SharePoint copy (Folder B) ─────────────
-                # B is a read-only clone. git pull --ff-only updates it to
-                # origin/main and REFUSES if B has diverged  -  that refusal is
-                # the drift detector (means someone ran refresh inside B).
-                Log "  Syncing SharePoint mirror (Folder B)..." Cyan
-                if (Test-Path "$MIRROR_DASH\.git") {
-                    & $GIT -C $MIRROR_DASH fetch origin 2>&1 | ForEach-Object {
-                        if ($_) { Log "    git: $_" Gray }
-                    }
-                    & $GIT -C $MIRROR_DASH pull --ff-only origin main 2>&1 |
-                        ForEach-Object { if ($_) { Log "    git: $_" Gray } }
-                    if ($LASTEXITCODE -eq 0) {
-                        Log "  Mirror updated to origin/main." Green
-                    } else {
-                        Log "  [DRIFT] Mirror pull failed (non-fast-forward)." Red
-                        Log "  Folder B has diverged - someone committed inside it." Red
-                        Log "  Inspect: git -C `"$MIRROR_DASH`" log --oneline -5" Yellow
-                    }
-                } else {
-                    Log "  [SKIP] Mirror clone not found at $MIRROR_DASH" Yellow
-                }
-
-                # Root-level source files (workbooks + scripts) - copy A -> B
-                # only when the hash differs. Keeps the mirror inputs aligned.
-                foreach ($rf in $MIRROR_ROOT_FILES) {
-                    $pa = Join-Path (Split-Path $DASH_DIR -Parent) $rf
-                    $pb = Join-Path $MIRROR_ORBIT $rf
-                    if ((Test-Path $pa) -and (Test-Path $MIRROR_ORBIT)) {
-                        $need = -not (Test-Path $pb) -or
-                                ((Get-FileHash $pa).Hash -ne (Get-FileHash $pb).Hash)
-                        if ($need) {
-                            Copy-Item $pa $pb -Force
-                            Log "    Mirrored root file: $rf" Gray
-                        }
-                    }
-                }
 
                 # ── STEP 5c: Vercel deploy trigger + freshness verification ──
                 # If a Deploy Hook URL exists in _system\vercel_hook.txt
