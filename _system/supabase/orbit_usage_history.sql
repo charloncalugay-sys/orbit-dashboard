@@ -17,6 +17,10 @@ create table if not exists orbit_usage_log (
 );
 create index if not exists ix_orbit_usage_seen on orbit_usage_log (last_seen_at);
 
+-- Deny-all RLS on the log table; access is only via the security-definer
+-- RPCs below (matches orbit_auth_setup.sql model).
+alter table orbit_usage_log enable row level security;
+
 -- orbit_login rewritten: same contract as orbit_auth_setup.sql,
 -- plus a usage_log row for the new session and the 90-day sweep.
 create or replace function orbit_login(p_domain text, p_passcode text default null)
