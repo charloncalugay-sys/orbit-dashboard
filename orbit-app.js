@@ -5311,37 +5311,65 @@ const USAGE = (() => {
     if (!isAdmin) closeModal();
   }
 
+  const rowHtml = (u, meta, on) => `<div class="usage-row">
+    <span class="usage-dot${on ? ' usage-dot--on' : ''}"></span>
+    <div>
+      <div class="usage-row__name">${esc(u.name)}</div>
+      <div class="usage-row__meta">${esc(u.id)} &middot; ${meta}</div>
+    </div>
+    <span class="usage-row__role${u.role === 'admin' ? ' usage-row__role--admin' : ''}">${esc(u.role)}</span>
+  </div>`;
+
+  const fmtTime = ts => new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+  function selectedDate() {
+    const d = el('usage-date');
+    return (d && d.value) ? d.value : new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD local
+  }
+  const isToday = ds => ds === new Date().toLocaleDateString('en-CA');
+
   async function load() {
-    const list = el('usage-list'), stamp = el('usage-stamp');
+    const list = el('usage-list'), stamp = el('usage-stamp'), sub = el('usage-sub');
     if (!list) return;
     if (typeof ORBIT_SVC === 'undefined' || !ORBIT_SVC.usageList) {
       list.innerHTML = '<div class="usage-empty">Usage service unavailable.</div>';
       return;
     }
-    const res = await ORBIT_SVC.usageList();
+    const ds = selectedDate();
+    if (sub) sub.textContent = isToday(ds)
+      ? 'Signed-in users, newest session per person.'
+      : 'Sign-ins overlapping ' + ds + ' (local time). History kept 90 days.';
+    const res = isToday(ds)
+      ? await ORBIT_SVC.usageList()
+      : !ORBIT_SVC.usageHistory ? { ok: false, error: 'Usage history needs the latest app build — hard-refresh.' }
+      : await ORBIT_SVC.usageHistory(
+          new Date(ds + 'T00:00:00').toISOString(),
+          new Date(new Date(ds + 'T00:00:00').getTime() + 86400000).toISOString());
     if (!res || res.ok === false) {
       list.innerHTML = `<div class="usage-empty">${esc((res && res.error) || 'Unable to load usage.')}</div>`;
       return;
     }
     const users = (res.users || []).slice()
       .sort((a, b) => new Date(b.last_seen) - new Date(a.last_seen));
-    list.innerHTML = users.length ? users.map(u => {
-      const on = (Date.now() - new Date(u.last_seen).getTime()) <= ACTIVE_MS;
-      return `<div class="usage-row">
-        <span class="usage-dot${on ? ' usage-dot--on' : ''}"></span>
-        <div>
-          <div class="usage-row__name">${esc(u.name)}</div>
-          <div class="usage-row__meta">${esc(u.id)} &middot; ${on ? 'Active now' : 'Idle &mdash; seen ' + ago(u.last_seen)}</div>
-        </div>
-        <span class="usage-row__role${u.role === 'admin' ? ' usage-row__role--admin' : ''}">${esc(u.role)}</span>
-      </div>`;
-    }).join('') : '<div class="usage-empty">No active sessions.</div>';
+    if (!users.length) {
+      list.innerHTML = `<div class="usage-empty">${isToday(ds) ? 'No active sessions.' : 'No usage recorded for this day.'}</div>`;
+    } else if (isToday(ds)) {
+      list.innerHTML = users.map(u => {
+        const on = (Date.now() - new Date(u.last_seen).getTime()) <= ACTIVE_MS;
+        return rowHtml(u, on ? 'Active now' : 'Idle &mdash; seen ' + ago(u.last_seen), on);
+      }).join('');
+    } else {
+      list.innerHTML = users.map(u =>
+        rowHtml(u, `in ${fmtTime(u.signed_in)} &middot; last seen ${fmtTime(u.last_seen)}`, false)
+      ).join('');
+    }
     if (stamp) stamp.textContent = 'Updated ' + new Date().toLocaleTimeString();
   }
 
   function openModal() {
-    const m = el('usage-modal');
+    const m = el('usage-modal'), d = el('usage-date');
     if (!m) return;
+    if (d) { d.value = new Date().toLocaleDateString('en-CA'); d.max = d.value; }
     m.classList.remove('is-hidden');
     load();
     if (_poll) clearInterval(_poll);
@@ -5358,6 +5386,7 @@ const USAGE = (() => {
     if (btn) btn.addEventListener('click', openModal);
     const c = el('usage-close');    if (c) c.addEventListener('click', closeModal);
     const r = el('usage-refresh');  if (r) r.addEventListener('click', load);
+    const d = el('usage-date');     if (d) d.addEventListener('change', load);
     if (m) m.addEventListener('click', e => { if (e.target === m) closeModal(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
     syncAccess();

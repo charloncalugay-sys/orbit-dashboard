@@ -1588,6 +1588,16 @@ img,svg { display: block; max-width: 100%; }
   border-top: 1px solid var(--cyan-pale);
 }
 .usage-card__stamp { font: 400 10.5px/1.4 var(--font-ui, 'Inter', sans-serif); color: var(--text-muted); }
+.usage-date {
+  margin-left: auto; margin-right: 6px;
+  padding: 5px 8px;
+  border: 1px solid var(--turquoise-pale);
+  border-radius: 7px;
+  font: 600 11px/1 var(--font-ui, 'Inter', sans-serif);
+  color: var(--purple-dark); background: var(--gray-light);
+  outline: none;
+}
+.usage-date:focus { border-color: var(--purple-light); background: var(--white); }
 
 /* â”€â”€ Portal hero â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .lp-hero {

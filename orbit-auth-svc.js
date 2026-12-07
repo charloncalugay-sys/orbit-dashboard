@@ -86,6 +86,8 @@ async function changePassword(current, next) {
 /* ── Presence / usage RPCs ── */
 async function heartbeat()            { return rpc('orbit_heartbeat',    { p_token: getTok() }); }
 async function usageList()            { return rpc('orbit_active_users', { p_token: getTok() }); }
+async function usageHistory(from, to) { return rpc('orbit_usage_history',
+  { p_token: getTok(), p_from: from, p_to: to }); }
 
 async function notesList()            { return rpc('orbit_notes_list',   { p_token: getTok() }); }
 async function notesSave(note)        { return rpc('orbit_notes_save',   { p_token: getTok(), p_note: note }); }
@@ -93,7 +95,7 @@ async function notesDelete(id)        { return rpc('orbit_notes_delete', { p_tok
 async function notesImport(notes)     { return rpc('orbit_notes_import', { p_token: getTok(), p_notes: notes }); }
 
 window.ORBIT_SVC = { signIn, setupPassword, session, logout, changePassword,
-                     heartbeat, usageList,
+                     heartbeat, usageList, usageHistory,
                      notesList, notesSave, notesDelete, notesImport,
                      getTok, setTok };
 })();
