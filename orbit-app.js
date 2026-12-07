@@ -2336,6 +2336,25 @@ const AUTH = (() => {
              email: p.email || '', manager: p.manager || '' };
   }
 
+  /* Presence heartbeat — pings orbit_heartbeat every 60s while signed in
+     so the admin "Orbit Usage" panel can see who is actively using the tool. */
+  let _hbTimer = null;
+  function _beat() {
+    if (typeof ORBIT_SVC === 'undefined' || !ORBIT_SVC.heartbeat) return;
+    ORBIT_SVC.heartbeat().catch(() => {});
+  }
+  function _startHeartbeat() {
+    _stopHeartbeat();
+    _beat();
+    _hbTimer = setInterval(_beat, 60000);
+  }
+  function _stopHeartbeat() {
+    if (_hbTimer) { clearInterval(_hbTimer); _hbTimer = null; }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && _profile) _beat();
+  });
+
   function identify() { return _profile ? _profile.domain : ''; }
   function user()     { return _profile; }
   function role()     { const u = user(); return u ? u.role : null; }   // 'admin' | 'leadership' | null
@@ -2359,6 +2378,7 @@ const AUTH = (() => {
     if (res && res.ok) {
       ORBIT_SVC.setTok(res.token);
       _profile = _toUser(res.profile);
+      _startHeartbeat();
       return { user: _profile, reason: null };
     }
     const reason = res && res.code === 'unknown_user' ? 'domain'
@@ -2380,6 +2400,7 @@ const AUTH = (() => {
     if (res && res.ok) {
       ORBIT_SVC.setTok(res.token);
       _profile = _toUser(res.profile);
+      _startHeartbeat();
       return { user: _profile, reason: null };
     }
     return { user: null, reason: 'setup', error: res && res.error };
@@ -2387,6 +2408,7 @@ const AUTH = (() => {
 
   async function signOut() {
     _profile = null;
+    _stopHeartbeat();
     try { await ORBIT_SVC.logout(); } catch { /* token cleared client-side regardless */ }
   }
 
@@ -2399,7 +2421,7 @@ const AUTH = (() => {
         try {
           if (typeof ORBIT_SVC !== 'undefined' && ORBIT_SVC.getTok()) {
             const res = await ORBIT_SVC.session();
-            if (res && res.ok) _profile = _toUser(res.profile);
+            if (res && res.ok) { _profile = _toUser(res.profile); _startHeartbeat(); }
             else ORBIT_SVC.setTok('');
           }
         } catch { /* stay signed out */ }
@@ -3746,6 +3768,7 @@ Powered by Payment Integrity IGNITE
       if (wasVisible) document.getElementById('tab-overview').click();
       NOTES.sync();   // signed out — clear the notes cache
     }
+    USAGE.syncAccess();   // Orbit Usage button is admin-only
   }
 
   let rendered = false;
@@ -5258,11 +5281,97 @@ const RAIL = (() => {
   return { init };
 })();
 
+/* ═══════════════════════════════════════════════════════════════════════
+   ORBIT USAGE — admin-only presence panel.
+   Button (#usage-btn) is admin-only; the modal lists the newest session
+   per signed-in user from the orbit_active_users RPC. "Active now" =
+   heartbeat seen within the last 5 minutes.
+   ═══════════════════════════════════════════════════════════════════════ */
+const USAGE = (() => {
+  const ACTIVE_MS = 5 * 60 * 1000;
+  let _poll = null;
+
+  const el  = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g,
+    c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function ago(ts) {
+    const s = Math.max(0, Math.round((Date.now() - new Date(ts).getTime()) / 1000));
+    if (s < 60) return 'just now';
+    const m = Math.round(s / 60);
+    if (m < 60) return `${m}m ago`;
+    return `${Math.round(m / 60)}h ago`;
+  }
+
+  function syncAccess() {
+    const btn = el('usage-btn');
+    if (!btn) return;
+    const isAdmin = AUTH.role() === 'admin';
+    btn.classList.toggle('is-hidden', !isAdmin);
+    if (!isAdmin) closeModal();
+  }
+
+  async function load() {
+    const list = el('usage-list'), stamp = el('usage-stamp');
+    if (!list) return;
+    if (typeof ORBIT_SVC === 'undefined' || !ORBIT_SVC.usageList) {
+      list.innerHTML = '<div class="usage-empty">Usage service unavailable.</div>';
+      return;
+    }
+    const res = await ORBIT_SVC.usageList();
+    if (!res || res.ok === false) {
+      list.innerHTML = `<div class="usage-empty">${esc((res && res.error) || 'Unable to load usage.')}</div>`;
+      return;
+    }
+    const users = (res.users || []).slice()
+      .sort((a, b) => new Date(b.last_seen) - new Date(a.last_seen));
+    list.innerHTML = users.length ? users.map(u => {
+      const on = (Date.now() - new Date(u.last_seen).getTime()) <= ACTIVE_MS;
+      return `<div class="usage-row">
+        <span class="usage-dot${on ? ' usage-dot--on' : ''}"></span>
+        <div>
+          <div class="usage-row__name">${esc(u.name)}</div>
+          <div class="usage-row__meta">${esc(u.id)} &middot; ${on ? 'Active now' : 'Idle &mdash; seen ' + ago(u.last_seen)}</div>
+        </div>
+        <span class="usage-row__role${u.role === 'admin' ? ' usage-row__role--admin' : ''}">${esc(u.role)}</span>
+      </div>`;
+    }).join('') : '<div class="usage-empty">No active sessions.</div>';
+    if (stamp) stamp.textContent = 'Updated ' + new Date().toLocaleTimeString();
+  }
+
+  function openModal() {
+    const m = el('usage-modal');
+    if (!m) return;
+    m.classList.remove('is-hidden');
+    load();
+    if (_poll) clearInterval(_poll);
+    _poll = setInterval(load, 30000);
+  }
+  function closeModal() {
+    const m = el('usage-modal');
+    if (m) m.classList.add('is-hidden');
+    if (_poll) { clearInterval(_poll); _poll = null; }
+  }
+
+  function init() {
+    const btn = el('usage-btn'), m = el('usage-modal');
+    if (btn) btn.addEventListener('click', openModal);
+    const c = el('usage-close');    if (c) c.addEventListener('click', closeModal);
+    const r = el('usage-refresh');  if (r) r.addEventListener('click', load);
+    if (m) m.addEventListener('click', e => { if (e.target === m) closeModal(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+    syncAccess();
+  }
+
+  return { init, syncAccess };
+})();
+
 document.addEventListener('DOMContentLoaded', () => {
   FN.init();      // Payment Integrity function nav — restores last selection
   LP.init();
   NOTES.init();   // My Notes module — wires controls, renders badge from localStorage
   RAIL.init();    // TEMPUS-style left rail — collapse state + module routing
+  USAGE.init();   // Orbit Usage — admin-only presence button + modal
 });
 
 

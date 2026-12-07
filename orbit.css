@@ -1500,6 +1500,95 @@ img,svg { display: block; max-width: 100%; }
   display: flex; justify-content: flex-end; gap: 8px;
 }
 
+/* ── Orbit Usage (admin presence) ──────────────────────────── */
+.orbit-usage-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font: 600 10.5px/1 var(--font-ui, 'Inter', sans-serif);
+  letter-spacing: .05em;
+  cursor: pointer;
+  border: 1px solid var(--purple-light);
+  background: var(--purple-pale);
+  color: var(--purple-primary);
+  transition: background .15s, border-color .15s, color .15s;
+}
+.orbit-usage-btn:hover { background: var(--purple-primary); border-color: var(--purple-primary); color: var(--white); }
+.orbit-usage-btn.is-hidden { display: none; }
+
+.usage-backdrop {
+  position: fixed; inset: 0; z-index: 1100;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(43,27,73,.45);
+  backdrop-filter: blur(3px);
+  padding: 16px;
+  animation: kpi-fade-in .2s ease both;
+}
+.usage-backdrop.is-hidden { display: none; }
+.usage-card {
+  background: var(--white);
+  border: 1px solid var(--turquoise-pale);
+  border-radius: 14px;
+  width: 440px; max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 64px);
+  display: flex; flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 20px 60px rgba(43,27,73,.22);
+  animation: kpi-fade-in .25s ease both;
+}
+.usage-card__header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 18px 22px 10px;
+}
+.usage-card__title {
+  font: 800 15px/1.2 var(--font-ui, 'Inter', sans-serif);
+  color: var(--purple-dark); letter-spacing: .02em;
+}
+.usage-card__close {
+  background: none; border: none; cursor: pointer;
+  font-size: 1.3rem; color: var(--text-muted); line-height: 1;
+  padding: 2px 5px; border-radius: 4px;
+  transition: background .15s, color .15s;
+}
+.usage-card__close:hover { background: var(--cyan-pale); color: var(--purple-dark); }
+.usage-card__sub {
+  padding: 0 22px 12px;
+  font: 400 11.5px/1.5 var(--font-ui, 'Inter', sans-serif);
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--cyan-pale);
+}
+.usage-list { overflow-y: auto; padding: 8px 22px; }
+.usage-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--cyan-pale);
+}
+.usage-row:last-child { border-bottom: none; }
+.usage-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--gray-mid, #b8b3c7); }
+.usage-dot--on  { background: var(--green-pass, #1f9d55); box-shadow: 0 0 0 3px rgba(31,157,85,.15); }
+.usage-row__name { font: 700 12px/1.2 var(--font-ui, 'Inter', sans-serif); color: var(--purple-dark); }
+.usage-row__meta { font: 400 10.5px/1.4 var(--font-ui, 'Inter', sans-serif); color: var(--text-muted); }
+.usage-row__role {
+  margin-left: auto; flex: none;
+  font: 700 9.5px/1 var(--font-ui, 'Inter', sans-serif);
+  letter-spacing: .06em; text-transform: uppercase;
+  padding: 3px 8px; border-radius: 999px;
+  background: var(--cyan-pale); color: var(--purple-dark);
+}
+.usage-row__role--admin { background: var(--purple-dark); color: var(--white); }
+.usage-empty {
+  padding: 22px 0; text-align: center;
+  font: 500 11.5px/1.5 var(--font-ui, 'Inter', sans-serif); color: var(--text-muted);
+}
+.usage-card__footer {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 22px 16px;
+  border-top: 1px solid var(--cyan-pale);
+}
+.usage-card__stamp { font: 400 10.5px/1.4 var(--font-ui, 'Inter', sans-serif); color: var(--text-muted); }
+
 /* â”€â”€ Portal hero â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .lp-hero {
   display: flex; align-items: center; justify-content: space-between;
