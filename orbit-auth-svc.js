@@ -88,6 +88,25 @@ async function heartbeat()            { return rpc('orbit_heartbeat',    { p_tok
 async function usageList()            { return rpc('orbit_active_users', { p_token: getTok() }); }
 async function usageHistory(from, to) { return rpc('orbit_usage_history',
   { p_token: getTok(), p_from: from, p_to: to }); }
+/* Anonymous presence for signed-out (associate) viewers — no PII,
+   just a random browser id. */
+const ANON_KEY = 'orbit.anon_id';
+function anonId() {
+  try {
+    let id = localStorage.getItem(ANON_KEY);
+    if (!id) {
+      id = (crypto.randomUUID ? crypto.randomUUID() :
+            'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 18));
+      localStorage.setItem(ANON_KEY, id);
+    }
+    return id;
+  } catch { return ''; }
+}
+async function anonPing() {
+  const id = anonId();
+  if (!id) return { ok: false };
+  return rpc('orbit_anon_ping', { p_client_id: id });
+}
 
 async function notesList()            { return rpc('orbit_notes_list',   { p_token: getTok() }); }
 async function notesSave(note)        { return rpc('orbit_notes_save',   { p_token: getTok(), p_note: note }); }
@@ -95,7 +114,7 @@ async function notesDelete(id)        { return rpc('orbit_notes_delete', { p_tok
 async function notesImport(notes)     { return rpc('orbit_notes_import', { p_token: getTok(), p_notes: notes }); }
 
 window.ORBIT_SVC = { signIn, setupPassword, session, logout, changePassword,
-                     heartbeat, usageList, usageHistory,
+                     heartbeat, usageList, usageHistory, anonPing, anonId,
                      notesList, notesSave, notesDelete, notesImport,
                      getTok, setTok };
 })();

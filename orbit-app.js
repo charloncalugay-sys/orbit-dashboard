@@ -2336,12 +2336,15 @@ const AUTH = (() => {
              email: p.email || '', manager: p.manager || '' };
   }
 
-  /* Presence heartbeat — pings orbit_heartbeat every 60s while signed in
-     so the admin "Orbit Usage" panel can see who is actively using the tool. */
+  /* Presence heartbeat — pings every 60s so the admin "Orbit Usage" panel
+     can see who is actively using the tool. Signed-in users ping
+     orbit_heartbeat (named); signed-out viewers ping orbit_anon_ping
+     (anonymous browser id — associates have no login). */
   let _hbTimer = null;
   function _beat() {
-    if (typeof ORBIT_SVC === 'undefined' || !ORBIT_SVC.heartbeat) return;
-    ORBIT_SVC.heartbeat().catch(() => {});
+    if (typeof ORBIT_SVC === 'undefined') return;
+    const ping = _profile ? ORBIT_SVC.heartbeat : ORBIT_SVC.anonPing;
+    if (ping) ping.call(ORBIT_SVC).catch(() => {});
   }
   function _startHeartbeat() {
     _stopHeartbeat();
@@ -2352,7 +2355,7 @@ const AUTH = (() => {
     if (_hbTimer) { clearInterval(_hbTimer); _hbTimer = null; }
   }
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && _profile) _beat();
+    if (!document.hidden && _hbTimer) _beat();
   });
 
   function identify() { return _profile ? _profile.domain : ''; }
@@ -2408,7 +2411,7 @@ const AUTH = (() => {
 
   async function signOut() {
     _profile = null;
-    _stopHeartbeat();
+    // keep the ping timer running — it degrades to anonymous pings
     try { await ORBIT_SVC.logout(); } catch { /* token cleared client-side regardless */ }
   }
 
@@ -2421,9 +2424,10 @@ const AUTH = (() => {
         try {
           if (typeof ORBIT_SVC !== 'undefined' && ORBIT_SVC.getTok()) {
             const res = await ORBIT_SVC.session();
-            if (res && res.ok) { _profile = _toUser(res.profile); _startHeartbeat(); }
+            if (res && res.ok) _profile = _toUser(res.profile);
             else ORBIT_SVC.setTok('');
           }
+          _startHeartbeat();   // signed-in → named ping; signed-out → anonymous ping
         } catch { /* stay signed out */ }
         _readyCallbacks.forEach(fn => { try { fn(); } catch {} });
         _readyCallbacks.length = 0;
@@ -5336,9 +5340,6 @@ const USAGE = (() => {
       return;
     }
     const ds = selectedDate();
-    if (sub) sub.textContent = isToday(ds)
-      ? 'Signed-in users, newest session per person.'
-      : 'Sign-ins overlapping ' + ds + ' (local time). History kept 90 days.';
     const res = isToday(ds)
       ? await ORBIT_SVC.usageList()
       : !ORBIT_SVC.usageHistory ? { ok: false, error: 'Usage history needs the latest app build — hard-refresh.' }
@@ -5349,6 +5350,10 @@ const USAGE = (() => {
       list.innerHTML = `<div class="usage-empty">${esc((res && res.error) || 'Unable to load usage.')}</div>`;
       return;
     }
+    const anon = n => `${Number(n) || 0} associate session${Number(n) === 1 ? '' : 's'}`;
+    if (sub) sub.textContent = isToday(ds)
+      ? `Signed-in users (newest session each) · ${anon(res.anon_24h)} in 24h, ${Number(res.anon_active) || 0} active now.`
+      : `Sign-ins overlapping ${ds} · ${anon(res.anon_count)} that day. History kept 90 days.`;
     const users = (res.users || []).slice()
       .sort((a, b) => new Date(b.last_seen) - new Date(a.last_seen));
     if (!users.length) {
