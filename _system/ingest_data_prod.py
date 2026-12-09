@@ -5,9 +5,11 @@ Builds D_PROD_EXT from data_prod.xlsx and injects it into orbit-data.js.
 
 Business rules implemented
 --------------------------
-Rule 1 — D&I exclusion:
-    Skip all rows where Function = 'Disputes and Intakes' or 'Disputes & Intakes'.
-    Existing D_PROD remains authoritative and is never touched.
+Rule 1 — Single-source consolidation (2026-12 change):
+    Disputes & Intakes productivity now flows through D_PROD_EXT alongside all
+    other functions.  D_PROD (the legacy PivotTable extract) is kept frozen in
+    orbit-data.js as a read-only archive but is no longer the live source.
+    The PT_PROD pivot step has been retired from Refresh_ORBIT.ps1.
 
 Rule 2 — ITS Host exclusion:
     Skip all rows where Function = 'ITS Host'.
@@ -69,16 +71,18 @@ XLSX_PATH     = r'C:\Users\AL70683\OneDrive - Elevance Health\IGNITE PROJECTS\OR
 DATA_JS_PATH  = r'C:\Users\AL70683\OneDrive - Elevance Health\IGNITE PROJECTS\ORBIT\ORBIT DASH\orbit-data.js'
 
 # ── Function mapping ────────────────────────────────────────────────────
-SKIP_FNS = {'Disputes and Intakes', 'Disputes & Intakes', 'ITS Host'}
+SKIP_FNS = {'ITS Host'}   # D&I now included — single-source consolidation
 
 FN_SLUG = {
-    'Cash Control':  'cash-control',
-    'COB':           'cob',
-    'Collections':   'collections',
-    'Dispute Triage':'dispute-triage',
-    'IQT':           'iqt',
-    'NON COB':       'non-cob',
-    'Prepay':        'prepay',
+    'Cash Control':        'cash-control',
+    'COB':                 'cob',
+    'Collections':         'collections',
+    'Dispute Triage':      'dispute-triage',
+    'Disputes and Intakes':'disputes-intakes',
+    'Disputes & Intakes':  'disputes-intakes',
+    'IQT':                 'iqt',
+    'NON COB':             'non-cob',
+    'Prepay':              'prepay',
 }
 
 FN_DISPLAY = {v: k for k, v in FN_SLUG.items()}
@@ -254,7 +258,7 @@ print('=' * 76)
 print('D_PROD_EXT — VALIDATION REPORT')
 print('=' * 76)
 
-FNS_ORDER = ['cash-control','cob','collections','dispute-triage','iqt','non-cob','prepay']
+FNS_ORDER = ['disputes-intakes','cash-control','cob','collections','dispute-triage','iqt','non-cob','prepay']
 
 by_fn = defaultdict(list)
 for r in ext_rows:
@@ -391,9 +395,7 @@ else:
     changed = 0
     for entry in meta:
         k = entry['key']
-        if k == 'disputes-intakes':
-            # D&I prod comes from D_PROD (the PivotTable path) -- already correct
-            continue
+        # all functions including D&I now sourced from D_PROD_EXT
         ext_p = ext_counts.get(k, 0)
         if ext_p == 0:
             continue   # no production data for this function -- leave state as-is

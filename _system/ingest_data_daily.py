@@ -33,8 +33,8 @@ Source
 
 Business rules (identical to ingest_data_prod.py)
 -------------------------------------------------
-  * Skip functions: Disputes and Intakes / Disputes & Intakes / ITS Host
-    (D&I prod stays authoritative on the D_PROD PivotTable path).
+  * Skip functions: ITS Host only. Disputes & Intakes now included —
+    single-source consolidation; D_PROD is a frozen archive.
   * Cash Control: act = F + G.  All others: act = F.
   * tgt = null when H is blank/None/<=0, else rounded numeric.
   * Roster join via D_DIM (OPR ID): canonical name, current-AM manager,
@@ -67,15 +67,17 @@ DATA_JS_PATH = os.path.join(os.path.dirname(SYS), 'orbit-data.js')
 SHEET = 'Sheet1'          # only this sheet is real per-day data
 SKIP_SHEETS_NOTE = 'Nov_16 / MTD are summary pivots -- ignored by design'
 
-SKIP_FNS = {'Disputes and Intakes', 'Disputes & Intakes', 'ITS Host', 'Total', ''}
+SKIP_FNS = {'ITS Host', 'Total', ''}   # D&I now included — single-source consolidation
 FN_SLUG = {
-    'Cash Control':  'cash-control',
-    'COB':           'cob',
-    'Collections':   'collections',
-    'Dispute Triage':'dispute-triage',
-    'IQT':           'iqt',
-    'NON COB':       'non-cob',
-    'Prepay':        'prepay',
+    'Cash Control':        'cash-control',
+    'COB':                 'cob',
+    'Collections':         'collections',
+    'Dispute Triage':      'dispute-triage',
+    'Disputes and Intakes':'disputes-intakes',
+    'Disputes & Intakes':  'disputes-intakes',
+    'IQT':                 'iqt',
+    'NON COB':             'non-cob',
+    'Prepay':              'prepay',
 }
 FN_DISPLAY = {v: k for k, v in FN_SLUG.items()}
 

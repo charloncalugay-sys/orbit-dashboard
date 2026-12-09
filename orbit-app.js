@@ -139,10 +139,12 @@ function fnOf(r) {
   }
   return 'un';
 }
-// Production rows:
-//   D_PROD     — Disputes & Intakes only (existing authoritative source).
-//   D_PROD_EXT — All other Payment Integrity functions, built from data_prod.xlsx.
-//                Each row carries an explicit fn field matching D_DIM slugs.
+// Production rows — single source: D_PROD_EXT (2026-12 consolidation).
+//   All 8 functions including Disputes & Intakes are now sourced from the
+//   VIRT folder (ingest_data_daily.py) and data_prod.xlsx (ingest_data_prod.py).
+//   D_PROD is kept as a frozen archive in orbit-data.js for historical name-keyed
+//   D&I rows (pre-consolidation) but is no longer the live source.
+//
 // P() is the single access point for production data throughout the app —
 // it returns the correct slice for whatever CUR_FN is active, ensuring all
 // downstream consumers (filterProd, computeKPIs, computeAssocTable, etc.)
@@ -153,45 +155,15 @@ function fnOf(r) {
 //   Associates who are no longer on the current roster (resigned, transferred
 //   to another tower, or simply absent from D_DIM) are silently excluded from
 //   all dashboards, dropdowns, KPIs, and QA calculations in one place.
-//   Complete production history for CURRENT associates is preserved — an
-//   associate who transferred into their current function mid-year will show
-//   all prior months because those D_PROD_EXT rows carry their OPR ID.
-const PROD_FN = 'disputes-intakes';
 function P() {
-  if (typeof D_PROD_EXT === 'undefined') {
-    return CUR_FN === PROD_FN ? D_PROD : [];
-  }
+  if (typeof D_PROD_EXT === 'undefined') return [];
 
   // Build the allowed OPR ID set for the current function from D_DIM.
-  // This is recomputed on every P() call; it is a small Set (≤120 entries)
-  // so the cost is negligible vs. the correctness guarantee it provides.
   const rosterIds = typeof D_DIM !== 'undefined'
     ? new Set(D_DIM.filter(d => d.fn === CUR_FN).map(d => d.id).filter(Boolean))
     : new Set();
 
-  if (CUR_FN === PROD_FN) {
-    // Merge D_PROD (authoritative) with D_PROD_EXT D&I rows (earlier months).
-    // D&I transferees have Jan–Jul in D_PROD_EXT and later months in D_PROD.
-    // De-duplicate by associate + date: D_PROD row wins when both exist.
-    // Apply roster gate: only current D&I roster associates are returned.
-    const seen = new Set(D_PROD.map(r => r.a + '|' + r.d));
-    const ext  = D_PROD_EXT.filter(r =>
-      r.fn === PROD_FN &&
-      !seen.has(r.a + '|' + r.d) &&
-      r.id && rosterIds.has(r.id)
-    );
-    // For D_PROD rows: they are keyed by name, not OPR ID.
-    // Gate by name against the current D&I roster names.
-    const rosterNames = typeof D_DIM !== 'undefined'
-      ? new Set(D_DIM.filter(d => d.fn === CUR_FN).map(d => d.n).filter(Boolean))
-      : new Set();
-    return [
-      ...D_PROD.filter(r => r.a && rosterNames.has(r.a)),
-      ...ext,
-    ];
-  }
-
-  // Non-D&I functions: gate exclusively by OPR ID against D_DIM current roster.
+  // All functions — gate by OPR ID against D_DIM current roster.
   return D_PROD_EXT.filter(r => r.fn === CUR_FN && r.id && rosterIds.has(r.id));
 }
 function Q()    { return D_QA.filter(r => fnOf(r) === CUR_FN); }
@@ -210,7 +182,10 @@ let PENDING_PROD = false;
 let PENDING_QA   = false;
 function unclassifiedAssocCount() {
   const s = new Set();
-  D_PROD.forEach(r => { if (r.a && fnOf(r) === 'un') s.add('n:' + r.a); });
+  // D_PROD is a frozen archive — unclassified check is now on D_PROD_EXT + D_QA
+  if (typeof D_PROD_EXT !== 'undefined') {
+    D_PROD_EXT.forEach(r => { if ((r.id || r.a) && fnOf(r) === 'un') s.add('i:' + (r.id || r.a)); });
+  }
   D_QA.forEach(r => { if ((r.id || r.a) && fnOf(r) === 'un') s.add('i:' + (r.id || r.a)); });
   return s.size;
 }
