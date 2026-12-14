@@ -86,6 +86,11 @@ async function changePassword(current, next) {
 async function targetsList(from, to)  { return rpc('orbit_targets_list', { p_token: getTok(), p_from: from, p_to: to }); }
 async function targetsSave(rows)      { return rpc('orbit_targets_save', { p_token: getTok(), p_rows: rows }); }
 
+/* ── Roster AM-override RPCs ── */
+async function rosterOvrList()        { return rpc('orbit_roster_ovr_list', { p_token: getTok() }); }
+async function rosterOvrSave(id, am, eff) { return rpc('orbit_roster_ovr_save',
+  { p_token: getTok(), p_domain: id, p_am: am, p_effective: eff }); }
+
 /* ── My Notes RPCs (server-side note storage, scoped by session) ── */
 /* ── Presence / usage RPCs ── */
 async function heartbeat()            { return rpc('orbit_heartbeat',    { p_token: getTok() }); }
@@ -119,7 +124,7 @@ async function notesImport(notes)     { return rpc('orbit_notes_import', { p_tok
 
 window.ORBIT_SVC = { signIn, setupPassword, session, logout, changePassword,
                      heartbeat, usageList, usageHistory, anonPing, anonId,
-                     targetsList, targetsSave,
+                     targetsList, targetsSave, rosterOvrList, rosterOvrSave,
                      notesList, notesSave, notesDelete, notesImport,
                      getTok, setTok };
 })();

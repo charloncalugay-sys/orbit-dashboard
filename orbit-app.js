@@ -5554,7 +5554,31 @@ const RSTR = (() => {
     c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const dim = () => (typeof D_DIM !== 'undefined' ? D_DIM : []);
 
-  const S = { fn: 'all', am: 'all', mgr: 'all', pos: 'all', search: '', built: false };
+  const S = { fn: 'all', am: 'all', mgr: 'all', pos: 'all', search: '',
+              built: false, ovr: {}, editing: null };
+  const todayStr = () => new Date().toLocaleDateString('en-CA');
+
+  /* Effective AM for a roster entry: override applies on/after its
+     effective_date; future-dated overrides stay scheduled (shown as a cue). */
+  function effAm(d) {
+    const o = S.ovr[d.id];
+    return (o && o.effective <= todayStr()) ? o.am : d.am;
+  }
+  function amList() {
+    const d = dim();
+    const set = new Set(d.map(x => x.am).filter(Boolean));
+    Object.values(S.ovr).forEach(o => { if (o.am) set.add(o.am); });
+    return [...set].sort();
+  }
+
+  async function loadOverrides() {
+    S.ovr = {};
+    if (typeof ORBIT_SVC === 'undefined' || !ORBIT_SVC.rosterOvrList) return;
+    const res = await ORBIT_SVC.rosterOvrList();
+    if (res && res.ok && Array.isArray(res.overrides)) {
+      res.overrides.forEach(o => { S.ovr[o.id] = o; });
+    }
+  }
 
   function fillSelect(selId, key, allLabel, values) {
     const sel = el(selId);
@@ -5576,8 +5600,7 @@ const RSTR = (() => {
       fnSel.value = fnNames.includes(S.fn) ? S.fn : 'all';
       S.fn = fnSel.value;
     }
-    fillSelect('rst-am',  'am',  'Assistant Manager: All',
-      [...new Set(d.map(x => x.am).filter(Boolean))].sort());
+    fillSelect('rst-am',  'am',  'Assistant Manager: All', amList());
     fillSelect('rst-mgr', 'mgr', 'Manager: All',
       [...new Set(d.map(x => x.mgr).filter(Boolean))].sort());
     fillSelect('rst-pos', 'pos', 'Position: All',
@@ -5593,37 +5616,140 @@ const RSTR = (() => {
     return y ? `${y}y ${m}m` : `${m}m`;
   }
 
+  function amCellHtml(d) {
+    const o = S.ovr[d.id];
+    const cur = effAm(d);
+    const overridden = o && o.effective <= todayStr() && o.am !== d.am;
+    const scheduled  = o && o.effective > todayStr();
+    let html = `<span${overridden ? ' class="rst-am--ovr" title="Manual override — CGS roster shows ' + esc(d.am) + '"' : ''}>${esc(cur)}</span>`;
+    if (scheduled) html += ` <span class="rst-am--sched" title="Scheduled change">&rarr; ${esc(o.am)} ${esc(o.effective)}</span>`;
+    html += ` <button class="rst-edit" data-rst-edit="${esc(d.id)}" type="button" title="Edit assistant manager">&#9998;</button>`;
+    return html;
+  }
+
+  function effCellHtml(d) {
+    const o = S.ovr[d.id];
+    if (!o) return '—';
+    return o.effective > todayStr()
+      ? `<span class="rst-eff--sched">${esc(o.effective)}</span>`
+      : esc(o.effective);
+  }
+
+  function editRowHtml(d) {
+    const o = S.ovr[d.id];
+    const cur = o ? o.am : d.am;
+    const opts = amList().map(a =>
+      `<option value="${esc(a)}"${a === cur ? ' selected' : ''}>${esc(a)}</option>`).join('');
+    return `<tr class="rst-row--editing">
+      <td>${esc(d.id)}</td>
+      <td class="col-associate">${esc(d.n)}</td>
+      <td>${esc(FN_LABELS[d.fn] || d.fn)}</td>
+      <td><select class="orbit-select rst-am-edit" data-rst-am-for="${esc(d.id)}">${opts}</select></td>
+      <td><input class="orbit-input rst-eff-edit" type="date" data-rst-eff-for="${esc(d.id)}"
+           value="${o ? esc(o.effective) : todayStr()}" aria-label="Effective date"></td>
+      <td>${esc(d.mgr)}</td>
+      <td>${esc(d.pos)}</td>
+      <td>${esc(d.hire)}</td>
+      <td class="col-num rst-edit-actions">
+        <button class="rst-act" data-rst-save="${esc(d.id)}" type="button" title="Save override">&#10003;</button>
+        <button class="rst-act" data-rst-cancel="${esc(d.id)}" type="button" title="Cancel">&#10005;</button>
+        ${o ? `<button class="rst-act rst-act--reset" data-rst-reset="${esc(d.id)}" type="button" title="Clear override — back to roster AM">&#8634;</button>` : ''}
+      </td>
+    </tr>`;
+  }
+
+  async function saveOverride(id) {
+    const amSel  = document.querySelector(`[data-rst-am-for="${id}"]`);
+    const effInp = document.querySelector(`[data-rst-eff-for="${id}"]`);
+    const d = dim().find(x => x.id === id);
+    if (!amSel || !effInp || !d) return;
+    const picked = amSel.value;
+    const am  = picked === d.am ? null : picked;   // picking the CGS roster AM clears the override
+    const eff = effInp.value || todayStr();
+    const st = el('rst-status');
+    if (st) st.textContent = 'Saving…';
+    const res = (typeof ORBIT_SVC !== 'undefined' && ORBIT_SVC.rosterOvrSave)
+      ? await ORBIT_SVC.rosterOvrSave(id, am, eff)
+      : { ok: false, error: 'Service unavailable — hard-refresh.' };
+    S.editing = null;
+    if (res && res.ok) {
+      await loadOverrides();
+      buildFilters(); renderTable();
+      if (st) st.textContent = am
+        ? `Saved — ${d.n} now under ${am} effective ${eff}.`
+        : `Cleared — ${d.n} back to ${d.am}.`;
+    } else if (st) {
+      st.textContent = (res && res.error) || 'Save failed.';
+    }
+  }
+
+  async function resetOverride(id) {
+    const st = el('rst-status');
+    if (st) st.textContent = 'Clearing override…';
+    const res = (typeof ORBIT_SVC !== 'undefined' && ORBIT_SVC.rosterOvrSave)
+      ? await ORBIT_SVC.rosterOvrSave(id, null, null)
+      : { ok: false };
+    S.editing = null;
+    if (res && res.ok) {
+      await loadOverrides();
+      buildFilters(); renderTable();
+      if (st) st.textContent = 'Override cleared — back to CGS roster AM.';
+    }
+  }
+
+  function wireRowActions() {
+    document.querySelectorAll('[data-rst-edit]').forEach(b =>
+      b.addEventListener('click', () => { S.editing = b.dataset.rstEdit; renderTable(); }));
+    document.querySelectorAll('[data-rst-save]').forEach(b =>
+      b.addEventListener('click', () => saveOverride(b.dataset.rstSave)));
+    document.querySelectorAll('[data-rst-cancel]').forEach(b =>
+      b.addEventListener('click', () => { S.editing = null; renderTable(); }));
+    document.querySelectorAll('[data-rst-reset]').forEach(b =>
+      b.addEventListener('click', () => { if (confirm('Clear the override and restore the CGS roster AM?')) resetOverride(b.dataset.rstReset); }));
+  }
+
   function renderTable() {
     const tb = el('rst-tbody'), st = el('rst-status');
     if (!tb) return;
     const q = S.search.toLowerCase();
     const rows = dim()
+      .map(d => ({ ...d, _effAm: effAm(d) }))
       .filter(d => (S.fn === 'all' || d.fn === S.fn)
-                && (S.am === 'all' || d.am === S.am)
+                && (S.am === 'all' || d._effAm === S.am)
                 && (S.mgr === 'all' || d.mgr === S.mgr)
                 && (S.pos === 'all' || d.pos === S.pos)
                 && (!q || String(d.n).toLowerCase().includes(q) || String(d.id).toLowerCase().includes(q)))
       .sort((a, b) => String(a.n).localeCompare(String(b.n)));
-    tb.innerHTML = rows.length ? rows.map(d => `<tr>
-      <td>${esc(d.id)}</td>
-      <td class="col-associate">${esc(d.n)}</td>
-      <td>${esc(FN_LABELS[d.fn] || d.fn)}</td>
-      <td>${esc(d.am)}</td>
-      <td>${esc(d.mgr)}</td>
-      <td>${esc(d.pos)}</td>
-      <td>${esc(d.hire)}</td>
-      <td class="col-num">${tenure(d.hire)}</td>
-    </tr>`).join('') : '<tr><td colspan="8">No associates match the current filters.</td></tr>';
+    tb.innerHTML = rows.length ? rows.map(d => {
+      if (S.editing === d.id) return editRowHtml(d);
+      return `<tr>
+        <td>${esc(d.id)}</td>
+        <td class="col-associate">${esc(d.n)}</td>
+        <td>${esc(FN_LABELS[d.fn] || d.fn)}</td>
+        <td>${amCellHtml(d)}</td>
+        <td>${effCellHtml(d)}</td>
+        <td>${esc(d.mgr)}</td>
+        <td>${esc(d.pos)}</td>
+        <td>${esc(d.hire)}</td>
+        <td class="col-num">${tenure(d.hire)}</td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="9">No associates match the current filters.</td></tr>';
+    wireRowActions();
     if (st) {
       const total = dim().length;
-      st.textContent = rows.length === total
-        ? `${total} associates`
-        : `${rows.length} of ${total} associates`;
+      const nOvr = Object.values(S.ovr).filter(o => o.effective <= todayStr()).length;
+      const nSched = Object.values(S.ovr).filter(o => o.effective > todayStr()).length;
+      st.textContent = `${rows.length === total ? total : rows.length + ' of ' + total} associates` +
+        (nOvr ? ` · ${nOvr} AM override${nOvr === 1 ? '' : 's'}` : '') +
+        (nSched ? ` · ${nSched} scheduled` : '');
     }
   }
 
-  function render() {
+  async function render() {
     if (!AUTH.canAccessPortal()) return;
+    const st = el('rst-status');
+    if (st) st.textContent = 'Loading overrides…';
+    await loadOverrides();
     if (!S.built) { buildFilters(); S.built = true; }
     renderTable();
   }
