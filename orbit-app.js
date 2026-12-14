@@ -44,27 +44,54 @@ const ENT = {
   // Active plan for the currently selected function (null = no plan).
   plan() { return ENT.PLANS[CUR_FN] || null; },
 
-  // US Federal holidays observed in 2026 (date strings yyyy-MM-dd).
-  // Observed rule applied: if holiday falls Sat → Fri, Sun → Mon.
-  HOLIDAYS: new Set([
-    '2026-01-01', // New Year's Day
-    '2026-01-19', // MLK Day
-    '2026-02-16', // Presidents' Day
-    '2026-05-25', // Memorial Day
-    '2026-06-19', // Juneteenth
-    '2026-07-03', // Independence Day (Jul 4 Sat → observed Fri Jul 3)
-    '2026-09-07', // Labor Day
-    '2026-10-12', // Columbus Day
-    '2026-11-11', // Veterans Day
-    '2026-11-26', // Thanksgiving
-    '2026-12-25', // Christmas
-  ]),
+  // US Federal holidays, generated for any year.
+  // Observed rule applied: if a fixed-date holiday falls Sat → observed
+  // Fri before, Sun → observed Mon after. Results are cached per year.
+  _holCache: {},
+  holidays(year) {
+    if (ENT._holCache[year]) return ENT._holCache[year];
+    const pad  = n => String(n).padStart(2, '0');
+    const iso  = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const obs  = d => {                    // observed adjustment
+      const dow = d.getDay();
+      if (dow === 6) return new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1);
+      if (dow === 0) return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+      return d;
+    };
+    // nth weekday of month: n>0 = nth from start, n<0 = nth from end (-1 = last)
+    const nth = (mo, dow, n) => {
+      if (n > 0) {
+        const d = new Date(year, mo, 1);
+        d.setDate(1 + ((dow - d.getDay() + 7) % 7) + (n - 1) * 7);
+        return d;
+      }
+      const d = new Date(year, mo + 1, 0);   // last day of month
+      d.setDate(d.getDate() - ((d.getDay() - dow + 7) % 7) + (n + 1) * 7);
+      return d;
+    };
+    const set = new Set([
+      iso(obs(new Date(year, 0,  1))),       // New Year's Day
+      iso(nth(0, 1, 3)),                     // MLK Day — 3rd Mon Jan
+      iso(nth(1, 1, 3)),                     // Presidents' Day — 3rd Mon Feb
+      iso(nth(4, 1, -1)),                    // Memorial Day — last Mon May
+      iso(obs(new Date(year, 5, 19))),       // Juneteenth
+      iso(obs(new Date(year, 6, 4))),        // Independence Day
+      iso(nth(8, 1, 1)),                     // Labor Day — 1st Mon Sep
+      iso(nth(9, 1, 2)),                     // Columbus Day — 2nd Mon Oct
+      iso(obs(new Date(year, 10, 11))),      // Veterans Day
+      iso(nth(10, 4, 4)),                    // Thanksgiving — 4th Thu Nov
+      iso(obs(new Date(year, 11, 25))),      // Christmas
+    ]);
+    ENT._holCache[year] = set;
+    return set;
+  },
 
   // Returns business days in a given 'yyyy-MM' string.
-  // Excludes Saturdays, Sundays, and holidays from HOLIDAYS.
+  // Excludes Saturdays, Sundays, and federal holidays for that year.
   bizDays(ym) {
     if (!ym || ym === 'all') return null;
     const [yr, mo] = ym.split('-').map(Number);
+    const hols = ENT.holidays(yr);
     const last = new Date(yr, mo, 0).getDate(); // days in month
     let count = 0;
     for (let d = 1; d <= last; d++) {
@@ -72,7 +99,7 @@ const ENT = {
       const dow = dt.getDay(); // 0=Sun, 6=Sat
       if (dow === 0 || dow === 6) continue;
       const ds = `${yr}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
-      if (!ENT.HOLIDAYS.has(ds)) count++;
+      if (!hols.has(ds)) count++;
     }
     return count;
   },
