@@ -1410,6 +1410,7 @@ const DD = (() => {
     initDateFilter();
     initSearch();
     initSortHeaders();
+    initExport();
     initLoadMore();
     // render() is deferred — called on first activation of #page-daily
   }
