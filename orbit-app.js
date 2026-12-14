@@ -121,6 +121,9 @@ function normName(s) { return (s || '').trim().toLowerCase().replace(/\s+/g, ' '
   });
 })();
 function fnOf(r) {
+  // 0. Manual roster override (Leadership Portal) — effective reassignment
+  //    trumps both the ingest-time join and the raw roster value.
+  if (r.id && effFnId(r.id)) return effFnId(r.id);
   // 1. Pre-attached fn field (set by enrich_data.py via OPR ID → roster join)
   //    Most reliable — covers all roster-matched D_QA rows without any lookup.
   if (r.fn) return r.fn;
@@ -150,21 +153,49 @@ function fnOf(r) {
 // downstream consumers (filterProd, computeKPIs, computeAssocTable, etc.)
 // work identically for every function without modification.
 //
+// ROSTER OVERRIDES — manual AM/fn reassignments from the Leadership
+//   Portal roster module, stored in orbit_roster_overrides. An override
+//   applies once effective_date <= today. Session-gated: anonymous
+//   viewers see the CGS roster as published. effDim() is the override-
+//   applied view of D_DIM used by every roster gate below.
+const ROSTER_OVR = { map: {}, loaded: false };
+async function loadRosterOverrides() {
+  ROSTER_OVR.map = {};
+  if (typeof ORBIT_SVC !== 'undefined' && ORBIT_SVC.rosterOvrList) {
+    const res = await ORBIT_SVC.rosterOvrList();
+    if (res && res.ok && Array.isArray(res.overrides))
+      res.overrides.forEach(o => { ROSTER_OVR.map[o.id] = o; });
+  }
+  ROSTER_OVR.loaded = true;
+}
+function ovrNow(id) {
+  const o = ROSTER_OVR.map[id];
+  const t = new Date().toLocaleDateString('en-CA');
+  return (o && o.effective <= t) ? o : null;
+}
+function effFnId(id) { const o = ovrNow(id); return (o && o.fn) ? o.fn : null; }
+function effDim() {
+  return (typeof D_DIM !== 'undefined' ? D_DIM : []).map(d => {
+    const o = ovrNow(d.id);
+    return o ? { ...d, am: o.am || d.am, fn: o.fn || d.fn } : d;
+  });
+}
+
 // ROSTER GATE — applied inside P() so every consumer is covered automatically:
-//   Only rows whose OPR ID (r.id) is present in D_DIM for CUR_FN are returned.
-//   Associates who are no longer on the current roster (resigned, transferred
-//   to another tower, or simply absent from D_DIM) are silently excluded from
-//   all dashboards, dropdowns, KPIs, and QA calculations in one place.
+//   Only rows whose OPR ID (r.id) maps to CUR_FN via the effective roster
+//   (D_DIM + overrides) are returned. Associates who are no longer on the
+//   current roster (resigned, transferred, or overridden into another
+//   function) are silently excluded from all dashboards, dropdowns, KPIs,
+//   and QA calculations in one place.
 function P() {
   if (typeof D_PROD_EXT === 'undefined') return [];
 
-  // Build the allowed OPR ID set for the current function from D_DIM.
-  const rosterIds = typeof D_DIM !== 'undefined'
-    ? new Set(D_DIM.filter(d => d.fn === CUR_FN).map(d => d.id).filter(Boolean))
-    : new Set();
+  // id -> effective function (roster + overrides)
+  const effById = {};
+  effDim().forEach(d => { if (d.id) effById[d.id] = d.fn; });
 
-  // All functions — gate by OPR ID against D_DIM current roster.
-  return D_PROD_EXT.filter(r => r.fn === CUR_FN && r.id && rosterIds.has(r.id));
+  // Gate by OPR ID against the effective roster.
+  return D_PROD_EXT.filter(r => r.id && effById[r.id] === CUR_FN);
 }
 function Q()    { return D_QA.filter(r => fnOf(r) === CUR_FN); }
 function MGRS() {
@@ -172,7 +203,7 @@ function MGRS() {
   // QA-pending functions have no rows yet — fall back to roster managers
   return s.length ? s : [...new Set(DIM_FN().map(d => d.mgr))].filter(Boolean).sort();
 }
-function DIM_FN() { return (typeof D_DIM !== 'undefined' ? D_DIM : []).filter(d => d.fn === CUR_FN); }
+function DIM_FN() { return effDim().filter(d => d.fn === CUR_FN); }
 const FMETA = () => (typeof FN !== 'undefined' && FN.META[CUR_FN]) || {};
 
 // Function-level data availability (independent of period filters):
@@ -207,9 +238,9 @@ function filterQA(month, manager) {
   if (manager === 'all') {
     return Q().filter(r => month === 'all' || r.d.startsWith(month));
   }
-  // Build a set of OPR IDs whose current D_DIM[am] matches the filter
+  // Build a set of OPR IDs whose current effective D_DIM[am] matches the filter
   const dimAMids = new Set(
-    (typeof D_DIM !== 'undefined' ? D_DIM : [])
+    effDim()
       .filter(d => d.am === manager || d.mgr === manager)
       .map(d => d.id)
   );
@@ -265,10 +296,10 @@ function computeKPIs(prodRows, qaRows) {
 function computeAssocTable(prodRows, qaRows) {
   const assocMap = {};  // key = OPR ID, or 'n:'+name for unclassified fallback
 
-  // Build D_DIM lookups: id -> dim row, name -> id
+  // Build effective-roster lookups (D_DIM + overrides): id -> dim row, name -> id
   const dimById   = {};
   const dimByName = {};
-  (typeof D_DIM !== 'undefined' ? D_DIM : []).forEach(d => {
+  effDim().forEach(d => {
     if (d.id) dimById[d.id] = d;
     if (d.n)  dimByName[d.n] = d.id;
   });
@@ -3739,6 +3770,12 @@ Powered by Payment Integrity IGNITE
       roleBadge.className = 'lp-hero__role lp-hero__role--' + u.role;
       renderAll();
       NOTES.sync();   // pull this Domain's notes from the server
+      // Apply roster overrides (effective AM/fn moves) then re-render the
+      // current page so dashboards reflect them.
+      loadRosterOverrides().then(() => {
+        const a = document.querySelector('.orbit-page-tab.is-active');
+        PAGE_NAV.rerender(a ? a.dataset.page : 'overview');
+      });
     } else {
       const wasVisible = !page.classList.contains('is-hidden');
       tab.classList.add('is-hidden');
@@ -3749,6 +3786,15 @@ Powered by Payment Integrity IGNITE
       // If the portal was somehow visible, bounce back to Overview
       if (wasVisible) document.getElementById('tab-overview').click();
       NOTES.sync();   // signed out — clear the notes cache
+      // Clear roster overrides — anonymous viewers see the CGS roster
+      if (ROSTER_OVR.loaded) {
+        const had = Object.keys(ROSTER_OVR.map).length > 0;
+        ROSTER_OVR.map = {}; ROSTER_OVR.loaded = false;
+        if (had) {
+          const a = document.querySelector('.orbit-page-tab.is-active');
+          PAGE_NAV.rerender(a ? a.dataset.page : 'overview');
+        }
+      }
     }
     USAGE.syncAccess();   // Orbit Usage button is admin-only
   }
@@ -4012,7 +4058,7 @@ const AR = (() => {
     // Prefer the roster's current AM (D_DIM) over the production row's
     // manager group — source-workbook labels go stale when associates
     // transfer AMs (roster is the authoritative identity source).
-    const dimRows = typeof D_DIM !== 'undefined' ? D_DIM : [];
+    const dimRows = effDim();
     const amById   = new Map(dimRows.filter(d => d.id).map(d => [d.id, d.am]));
     const amByName = new Map(dimRows.filter(d => d.n).map(d => [d.n,  d.am]));
 
@@ -5046,7 +5092,8 @@ const FN = (() => {
     'disputes-intakes':  'Disputes and Intakes',
     'iqt':               'IQT',
     'non-cob':           'NON COB',
-    'prepay':            'Prepay'
+    'prepay':            'Prepay',
+    'ignite':            'IGNITE'
   };
   const DEFAULT_FN = 'disputes-intakes';
 
@@ -5287,14 +5334,14 @@ const TGT = (() => {
   const todayStr = () => new Date().toLocaleDateString('en-CA');   // YYYY-MM-DD local
 
   const S = { am: null, fn: 'disputes-intakes', date: todayStr(), stored: {}, loaded: false, consolidated: false };
-  const dimById = () => Object.fromEntries((typeof D_DIM !== 'undefined' ? D_DIM : []).map(d => [d.id, d]));
+  const dimById = () => Object.fromEntries(effDim().map(d => [d.id, d]));
 
   function ams() {
-    return [...new Set((typeof D_DIM !== 'undefined' ? D_DIM : [])
+    return [...new Set(effDim()
       .map(d => d.am).filter(Boolean))].sort();
   }
   function fns() {
-    const inRoster = new Set((typeof D_DIM !== 'undefined' ? D_DIM : []).map(d => d.fn));
+    const inRoster = new Set(effDim().map(d => d.fn));
     return Object.keys(FN_LABELS).filter(f => inRoster.has(f));
   }
 
@@ -5351,7 +5398,7 @@ const TGT = (() => {
   }
 
   function completion() {
-    const dim = typeof D_DIM !== 'undefined' ? D_DIM : [];
+    const dim = effDim();
     let set = 0, offRoster = 0;
     dim.forEach(d => { if (S.stored[d.id + '|' + d.fn]) set++; });
     Object.values(S.stored).forEach(t => {
@@ -5372,7 +5419,7 @@ const TGT = (() => {
     const tb = el('tgt-tbody');
     if (!tb) return;
     renderHeader();
-    const dim = typeof D_DIM !== 'undefined' ? D_DIM : [];
+    const dim = effDim();
     const c = completion();
 
     if (S.consolidated) {
@@ -5461,7 +5508,7 @@ const TGT = (() => {
   }
 
   function download() {
-    const dim = typeof D_DIM !== 'undefined' ? D_DIM : [];
+    const dim = effDim();
     const escCsv = s => {
       const v = String(s ?? '');
       return /[,"\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
@@ -5581,12 +5628,8 @@ const RSTR = (() => {
   }
 
   async function loadOverrides() {
-    S.ovr = {};
-    if (typeof ORBIT_SVC === 'undefined' || !ORBIT_SVC.rosterOvrList) return;
-    const res = await ORBIT_SVC.rosterOvrList();
-    if (res && res.ok && Array.isArray(res.overrides)) {
-      res.overrides.forEach(o => { S.ovr[o.id] = o; });
-    }
+    await loadRosterOverrides();
+    S.ovr = ROSTER_OVR.map;
   }
 
   function fillSelect(selId, key, allLabel, values) {
