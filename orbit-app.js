@@ -5554,7 +5554,37 @@ const RSTR = (() => {
     c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const dim = () => (typeof D_DIM !== 'undefined' ? D_DIM : []);
 
-  const S = { fn: 'all', am: 'all', search: '', built: false };
+  const S = { fn: 'all', am: 'all', mgr: 'all', search: '', built: false };
+
+  function fillSelect(selId, current, allLabel, values) {
+    const sel = el(selId);
+    if (!sel) return;
+    sel.innerHTML = `<option value="all">${allLabel}</option>` +
+      values.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+    sel.value = values.includes(current) ? current : 'all';
+    if (sel.value === 'all') {
+      if (selId === 'rst-fn')  S.fn  = 'all';
+      if (selId === 'rst-am')  S.am  = 'all';
+      if (selId === 'rst-mgr') S.mgr = 'all';
+    }
+  }
+
+  function buildFilters() {
+    const d = dim();
+    const inRoster = new Set(d.map(x => x.fn));
+    const fnNames = Object.keys(FN_LABELS).filter(f => inRoster.has(f));
+    const fnSel = el('rst-fn');
+    if (fnSel) {
+      fnSel.innerHTML = '<option value="all">All Functions</option>' +
+        fnNames.map(f => `<option value="${esc(f)}">${esc(FN_LABELS[f])}</option>`).join('');
+      fnSel.value = fnNames.includes(S.fn) ? S.fn : 'all';
+      S.fn = fnSel.value;
+    }
+    fillSelect('rst-am',  S.am,  'All Assistant Managers',
+      [...new Set(d.map(x => x.am).filter(Boolean))].sort());
+    fillSelect('rst-mgr', S.mgr, 'All Managers',
+      [...new Set(d.map(x => x.mgr).filter(Boolean))].sort());
+  }
 
   function tenure(hire) {
     if (!hire) return '—';
@@ -5565,27 +5595,6 @@ const RSTR = (() => {
     return y ? `${y}y ${m}m` : `${m}m`;
   }
 
-  function renderPills() {
-    const wrap = el('rst-fn-pills');
-    if (!wrap) return;
-    const inRoster = [...new Set(dim().map(d => d.fn))];
-    const list = ['all', ...Object.keys(FN_LABELS).filter(f => inRoster.includes(f))];
-    wrap.innerHTML = list.map(f =>
-      `<button class="orbit-pill${f === S.fn ? ' is-active' : ''}" data-rst-fn="${esc(f)}" type="button">${f === 'all' ? 'All Functions' : esc(FN_LABELS[f] || f)}</button>`
-    ).join('');
-    wrap.querySelectorAll('[data-rst-fn]').forEach(b =>
-      b.addEventListener('click', () => { S.fn = b.dataset.rstFn; renderPills(); renderTable(); }));
-  }
-
-  function buildAmSelect() {
-    const sel = el('rst-am');
-    if (!sel) return;
-    const list = [...new Set(dim().map(d => d.am).filter(Boolean))].sort();
-    sel.innerHTML = '<option value="all">All Assistant Managers</option>' +
-      list.map(a => `<option value="${esc(a)}">${esc(a)}</option>`).join('');
-    sel.value = S.am;
-  }
-
   function renderTable() {
     const tb = el('rst-tbody'), st = el('rst-status');
     if (!tb) return;
@@ -5593,6 +5602,7 @@ const RSTR = (() => {
     const rows = dim()
       .filter(d => (S.fn === 'all' || d.fn === S.fn)
                 && (S.am === 'all' || d.am === S.am)
+                && (S.mgr === 'all' || d.mgr === S.mgr)
                 && (!q || String(d.n).toLowerCase().includes(q) || String(d.id).toLowerCase().includes(q)))
       .sort((a, b) => String(a.n).localeCompare(String(b.n)));
     tb.innerHTML = rows.length ? rows.map(d => `<tr>
@@ -5615,14 +5625,15 @@ const RSTR = (() => {
 
   function render() {
     if (!AUTH.canAccessPortal()) return;
-    if (!S.built) { buildAmSelect(); S.built = true; }
-    renderPills();
+    if (!S.built) { buildFilters(); S.built = true; }
     renderTable();
   }
 
   function init() {
-    const am = el('rst-am');
-    if (am) am.addEventListener('change', () => { S.am = am.value; renderTable(); });
+    [['rst-fn', 'fn'], ['rst-am', 'am'], ['rst-mgr', 'mgr']].forEach(([id, key]) => {
+      const sel = el(id);
+      if (sel) sel.addEventListener('change', () => { S[key] = sel.value; renderTable(); });
+    });
     const sr = el('rst-search');
     if (sr) {
       let t;

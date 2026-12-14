@@ -1715,6 +1715,15 @@ img,svg { display: block; max-width: 100%; }
 .lp-filters__pills { display: flex; gap: 6px; flex-wrap: wrap; }
 .lp-filters__group { display: flex; flex-direction: column; gap: 5px; }
 
+/* Roster header filters */
+.lp-section__head--filters {
+  display: flex; align-items: flex-end; justify-content: space-between;
+  flex-wrap: wrap; gap: 12px;
+}
+.rst-head-filters { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
+.rst-head-filters .orbit-filters__group { min-width: 150px; }
+.rst-head-filters .orbit-input { min-width: 180px; }
+
 /* ── Targets module ── */
 .tgt-input {
   width: 90px;
