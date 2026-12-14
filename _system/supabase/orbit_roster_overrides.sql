@@ -21,7 +21,10 @@ create table if not exists orbit_roster_overrides (
 create index if not exists ix_orbit_roster_ovr_date on orbit_roster_overrides (effective_date);
 
 -- fn column added 2026-12: overrides can reassign function as well as AM.
+-- am/fn are nullable — NULL means "this field follows the CGS roster".
 alter table orbit_roster_overrides add column if not exists fn text;
+alter table orbit_roster_overrides alter column am drop not null;
+alter table orbit_roster_overrides alter column fn drop not null;
 
 alter table orbit_roster_overrides enable row level security;
 
