@@ -1713,6 +1713,31 @@ img,svg { display: block; max-width: 100%; }
   border-radius: 10px;
 }
 .lp-filters__pills { display: flex; gap: 6px; flex-wrap: wrap; }
+.lp-filters__group { display: flex; flex-direction: column; gap: 5px; }
+
+/* ── Targets module ── */
+.tgt-input {
+  width: 90px;
+  padding: 5px 8px;
+  border: 1px solid var(--turquoise-pale);
+  border-radius: 7px;
+  font: 600 11.5px/1 var(--font-ui, 'Inter', sans-serif);
+  color: var(--purple-dark);
+  background: var(--gray-light);
+  outline: none;
+  text-align: right;
+}
+.tgt-input:focus { border-color: var(--purple-light); background: var(--white); }
+.tgt-footer {
+  display: flex; align-items: center; justify-content: flex-end; gap: 14px;
+  margin-top: 12px; padding: 12px 14px;
+  background: var(--white);
+  border: 1px solid var(--turquoise-pale);
+  border-radius: 10px;
+}
+.tgt-status { margin-right: auto; font: 500 11.5px/1.4 var(--font-ui, 'Inter', sans-serif); color: var(--text-muted); }
+.tgt-status--ok  { color: var(--green-pass, #1f9d55); }
+.tgt-status--err { color: var(--red-fail); }
 
 /* Generic text/search input (matches orbit-select styling) */
 .orbit-input {

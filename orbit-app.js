@@ -2878,7 +2878,7 @@ Powered by Payment Integrity IGNITE
   }
 
   /* ── Sub-page dirty flags — set by renderAll, cleared on first view ── */
-  const LP_DIRTY = { pip: false, rec: false, notes: false, managers: false, alerts: false, matrix: false, ar: false, mynotes: false };
+  const LP_DIRTY = { pip: false, rec: false, notes: false, managers: false, alerts: false, matrix: false, ar: false, mynotes: false, targets: false };
   // currentSub tracks which sub-page is visible so renders can be skipped
   let currentSub = 'summary';
 
@@ -2912,6 +2912,7 @@ Powered by Payment Integrity IGNITE
       case 'matrix':   if (matrixInit) mxRefresh(); break;
       case 'ar':       AR.render(); break;
       case 'mynotes':  NOTES.render(); break;
+      case 'targets':  TGT.render(); break;
     }
   }
 
@@ -5261,6 +5262,159 @@ const RAIL = (() => {
 })();
 
 /* ═══════════════════════════════════════════════════════════════════════
+   TARGETS — Leadership Portal sub-page (data-lp-sub="targets").
+   Assistant managers pick an AM pill + function pill + date, see that AM's
+   associates (D_DIM roster gate), and enter a per-day production target.
+   Storage: orbit_targets table via orbit_targets_list/save RPCs — shared
+   across all leadership users.
+   ═══════════════════════════════════════════════════════════════════════ */
+const TGT = (() => {
+  const FN_LABELS = {
+    'cash-control':    'Cash Control',
+    'cob':             'COB',
+    'collections':     'Collections',
+    'dispute-triage':  'Dispute Triage',
+    'disputes-intakes':'Disputes & Intakes',
+    'iqt':             'IQT',
+    'non-cob':         'NON COB',
+    'prepay':          'Prepay',
+  };
+  const el  = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g,
+    c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const todayStr = () => new Date().toLocaleDateString('en-CA');   // YYYY-MM-DD local
+
+  const S = { am: null, fn: 'disputes-intakes', date: todayStr(), stored: {}, loaded: false };
+
+  function ams() {
+    return [...new Set((typeof D_DIM !== 'undefined' ? D_DIM : [])
+      .map(d => d.am).filter(Boolean))].sort();
+  }
+  function fns() {
+    const inRoster = new Set((typeof D_DIM !== 'undefined' ? D_DIM : []).map(d => d.fn));
+    return Object.keys(FN_LABELS).filter(f => inRoster.has(f));
+  }
+
+  function status(msg, cls) {
+    const st = el('tgt-status');
+    if (!st) return;
+    st.textContent = msg;
+    st.className = 'tgt-status' + (cls ? ' tgt-status--' + cls : '');
+  }
+
+  function renderPills() {
+    const amWrap = el('tgt-am-pills'), fnWrap = el('tgt-fn-pills');
+    if (amWrap) {
+      const u = AUTH.user();
+      if (!S.am) {
+        const list = ams();
+        S.am = (u && list.includes(u.am)) ? u.am : (list[0] || null);
+      }
+      amWrap.innerHTML = ams().map(a =>
+        `<button class="orbit-pill${a === S.am ? ' is-active' : ''}" data-tgt-am="${esc(a)}" type="button">${esc(a)}</button>`
+      ).join('');
+      amWrap.querySelectorAll('[data-tgt-am]').forEach(b =>
+        b.addEventListener('click', () => { S.am = b.dataset.tgtAm; renderPills(); renderTable(); }));
+    }
+    if (fnWrap) {
+      const list = fns();
+      if (!list.includes(S.fn)) S.fn = list[0] || S.fn;
+      fnWrap.innerHTML = list.map(f =>
+        `<button class="orbit-pill${f === S.fn ? ' is-active' : ''}" data-tgt-fn="${esc(f)}" type="button">${esc(FN_LABELS[f] || f)}</button>`
+      ).join('');
+      fnWrap.querySelectorAll('[data-tgt-fn]').forEach(b =>
+        b.addEventListener('click', () => { S.fn = b.dataset.tgtFn; renderPills(); renderTable(); }));
+    }
+    const d = el('tgt-date');
+    if (d && !d.value) d.value = S.date;
+  }
+
+  async function loadStored() {
+    if (typeof ORBIT_SVC === 'undefined' || !ORBIT_SVC.targetsList) { S.loaded = true; return; }
+    const res = await ORBIT_SVC.targetsList(S.date, S.date);
+    S.stored = {};
+    if (res && res.ok && Array.isArray(res.targets)) {
+      res.targets.forEach(t => { S.stored[t.id + '|' + t.fn] = t; });
+    }
+    S.loaded = true;
+  }
+
+  function renderTable() {
+    const tb = el('tgt-tbody');
+    if (!tb) return;
+    if (!S.am) { tb.innerHTML = '<tr><td colspan="4">No assistant managers on the roster.</td></tr>'; return; }
+    const rows = (typeof D_DIM !== 'undefined' ? D_DIM : [])
+      .filter(d => d.am === S.am && d.fn === S.fn)
+      .sort((a, b) => String(a.n).localeCompare(String(b.n)));
+    if (!rows.length) {
+      tb.innerHTML = `<tr><td colspan="4">No associates for ${esc(S.am)} in ${esc(FN_LABELS[S.fn] || S.fn)}.</td></tr>`;
+      status('');
+      return;
+    }
+    tb.innerHTML = rows.map(d => {
+      const t = S.stored[d.id + '|' + d.fn];
+      return `<tr>
+        <td>${esc(d.id)}</td>
+        <td class="col-associate">${esc(d.n)}</td>
+        <td>${esc(S.date)}</td>
+        <td class="col-num"><input class="tgt-input" type="number" min="0" step="any"
+              data-tgt-id="${esc(d.id)}" value="${t ? esc(t.tgt) : ''}"
+              placeholder="—" aria-label="Target for ${esc(d.n)}"></td>
+      </tr>`;
+    }).join('');
+    const n = Object.keys(S.stored).filter(k => {
+      const t = S.stored[k];
+      return t && t.fn === S.fn && rows.some(d => d.id === t.id);
+    }).length;
+    status(`${rows.length} associates · ${n} target${n === 1 ? '' : 's'} already set for ${S.date}`);
+  }
+
+  async function save() {
+    const inputs = document.querySelectorAll('#tgt-tbody .tgt-input');
+    const rows = [];
+    inputs.forEach(i => {
+      const v = i.value.trim();
+      if (v === '') return;
+      const tgt = parseFloat(v);
+      if (isNaN(tgt) || tgt < 0) { i.focus(); return; }
+      rows.push({ id: i.dataset.tgtId, fn: S.fn, date: S.date, tgt });
+    });
+    if (!rows.length) { status('Nothing to save — enter at least one target.', 'err'); return; }
+    const btn = el('tgt-save');
+    if (btn) btn.disabled = true;
+    status('Saving…');
+    try {
+      const res = (typeof ORBIT_SVC !== 'undefined' && ORBIT_SVC.targetsSave)
+        ? await ORBIT_SVC.targetsSave(rows)
+        : { ok: false, error: 'Targets service unavailable — hard-refresh.' };
+      if (res && res.ok) {
+        status(`Saved ${res.saved ?? rows.length} target${rows.length === 1 ? '' : 's'} for ${S.date}.`, 'ok');
+        loadStored();
+      } else {
+        status((res && res.error) || 'Save failed.', 'err');
+      }
+    } finally { if (btn) btn.disabled = false; }
+  }
+
+  async function render() {
+    if (!AUTH.canAccessPortal()) return;
+    renderPills();
+    status('Loading targets…');
+    await loadStored();
+    renderTable();
+  }
+
+  function init() {
+    const d = el('tgt-date');
+    if (d) d.addEventListener('change', () => { S.date = d.value || todayStr(); render(); });
+    const s = el('tgt-save');
+    if (s) s.addEventListener('click', save);
+  }
+
+  return { init, render };
+})();
+
+/* ═══════════════════════════════════════════════════════════════════════
    ORBIT USAGE — admin-only presence panel.
    Button (#usage-btn) is admin-only; the modal lists the newest session
    per signed-in user from the orbit_active_users RPC. "Active now" =
@@ -5381,6 +5535,7 @@ document.addEventListener('DOMContentLoaded', () => {
   NOTES.init();   // My Notes module — wires controls, renders badge from localStorage
   RAIL.init();    // TEMPUS-style left rail — collapse state + module routing
   USAGE.init();   // Orbit Usage — admin-only presence button + modal
+  TGT.init();     // Targets — Leadership Portal per-day target entry
 });
 
 

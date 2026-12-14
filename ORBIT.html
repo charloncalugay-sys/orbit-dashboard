@@ -722,6 +722,7 @@
       <button class="lp-subnav__tab" data-lp-sub="pip" type="button" role="tab" aria-selected="false">PIP Watchlist</button>
       <button class="lp-subnav__tab" data-lp-sub="rec" type="button" role="tab" aria-selected="false">Recognition</button>
       <button class="lp-subnav__tab" data-lp-sub="managers" type="button" role="tab" aria-selected="false">Managers</button>
+<button class="lp-subnav__tab" data-lp-sub="targets" type="button" role="tab" aria-selected="false">Targets</button>
       <button class="lp-subnav__tab" data-lp-sub="notes" type="button" role="tab" aria-selected="false">Notifications</button>
       <button class="lp-subnav__tab" data-lp-sub="matrix" type="button" role="tab" aria-selected="false">Performance Matrix</button>
       <button class="lp-subnav__tab lp-subnav__tab--records" data-lp-sub="ar" type="button" role="tab" aria-selected="false">Associate Records</button>
@@ -863,6 +864,47 @@
       </div>
     </div>
     </div><!-- /.lp-subpage[data-lp-subpage=managers] -->
+
+    <!-- ══ SUB-PAGE: Targets ══ -->
+    <div class="lp-subpage is-hidden" data-lp-subpage="targets">
+    <div class="orbit-table-section lp-section">
+      <div class="lp-section__head">
+        <h2 class="lp-section__title">Daily Targets</h2>
+        <span class="lp-section__rule">Set per-associate production targets for a given day</span>
+      </div>
+      <div class="lp-filters" aria-label="Target filters">
+        <div class="lp-filters__group">
+          <span class="orbit-filters__label">Assistant Manager</span>
+          <div class="lp-filters__pills" id="tgt-am-pills"></div>
+        </div>
+        <div class="lp-filters__group">
+          <span class="orbit-filters__label">Function</span>
+          <div class="lp-filters__pills" id="tgt-fn-pills"></div>
+        </div>
+        <div class="lp-filters__group">
+          <span class="orbit-filters__label">Date</span>
+          <input class="orbit-input usage-date" id="tgt-date" type="date" aria-label="Target date" />
+        </div>
+      </div>
+      <div class="orbit-table-wrap">
+        <table class="orbit-table lp-table" aria-label="Associate targets">
+          <thead>
+            <tr>
+              <th>Domain ID</th>
+              <th class="col-associate">Associate</th>
+              <th>Date</th>
+              <th class="col-num">Target</th>
+            </tr>
+          </thead>
+          <tbody id="tgt-tbody"></tbody>
+        </table>
+      </div>
+      <div class="tgt-footer">
+        <span class="tgt-status" id="tgt-status" role="status"></span>
+        <button class="orbit-btn orbit-btn--primary" id="tgt-save" type="button">Save Targets</button>
+      </div>
+    </div>
+    </div><!-- /.lp-subpage[data-lp-subpage=targets] -->
 
     <!-- ══ SUB-PAGE: Executive Alerts ══ -->
     <div class="lp-subpage is-hidden" data-lp-subpage="alerts">
