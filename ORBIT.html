@@ -723,6 +723,7 @@
       <button class="lp-subnav__tab" data-lp-sub="rec" type="button" role="tab" aria-selected="false">Recognition</button>
       <button class="lp-subnav__tab" data-lp-sub="managers" type="button" role="tab" aria-selected="false">Managers</button>
 <button class="lp-subnav__tab" data-lp-sub="targets" type="button" role="tab" aria-selected="false">Targets</button>
+<button class="lp-subnav__tab" data-lp-sub="roster" type="button" role="tab" aria-selected="false">Roster</button>
       <button class="lp-subnav__tab" data-lp-sub="notes" type="button" role="tab" aria-selected="false">Notifications</button>
       <button class="lp-subnav__tab" data-lp-sub="matrix" type="button" role="tab" aria-selected="false">Performance Matrix</button>
       <button class="lp-subnav__tab lp-subnav__tab--records" data-lp-sub="ar" type="button" role="tab" aria-selected="false">Associate Records</button>
@@ -910,6 +911,46 @@
       </div>
     </div>
     </div><!-- /.lp-subpage[data-lp-subpage=targets] -->
+
+    <!-- ══ SUB-PAGE: Roster ══ -->
+    <div class="lp-subpage is-hidden" data-lp-subpage="roster">
+    <div class="orbit-table-section lp-section">
+      <div class="lp-section__head">
+        <h2 class="lp-section__title">Roster</h2>
+        <span class="lp-section__rule">Current assignments from the CGS roster — updated on each refresh</span>
+      </div>
+      <div class="lp-filters" aria-label="Roster filters">
+        <div class="lp-filters__pills" id="rst-fn-pills"></div>
+        <div class="orbit-filters__select-wrap">
+          <select class="orbit-select" id="rst-am" aria-label="Filter roster by assistant manager">
+            <option value="all">All Assistant Managers</option>
+          </select>
+        </div>
+        <input class="orbit-input lp-search" id="rst-search" type="search"
+               placeholder="Search associate or domain ID&hellip;" aria-label="Search roster" />
+      </div>
+      <div class="orbit-table-wrap">
+        <table class="orbit-table lp-table" aria-label="Roster">
+          <thead>
+            <tr>
+              <th>Domain ID</th>
+              <th class="col-associate">Associate</th>
+              <th>Function</th>
+              <th>Assistant Manager</th>
+              <th>Manager</th>
+              <th>Position</th>
+              <th>Hire Date</th>
+              <th class="col-num">Tenure</th>
+            </tr>
+          </thead>
+          <tbody id="rst-tbody"></tbody>
+        </table>
+      </div>
+      <div class="tgt-footer">
+        <span class="tgt-status" id="rst-status" role="status"></span>
+      </div>
+    </div>
+    </div><!-- /.lp-subpage[data-lp-subpage=roster] -->
 
     <!-- ══ SUB-PAGE: Executive Alerts ══ -->
     <div class="lp-subpage is-hidden" data-lp-subpage="alerts">

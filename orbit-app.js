@@ -2879,7 +2879,7 @@ Powered by Payment Integrity IGNITE
   }
 
   /* ── Sub-page dirty flags — set by renderAll, cleared on first view ── */
-  const LP_DIRTY = { pip: false, rec: false, notes: false, managers: false, alerts: false, matrix: false, ar: false, mynotes: false, targets: false };
+  const LP_DIRTY = { pip: false, rec: false, notes: false, managers: false, alerts: false, matrix: false, ar: false, mynotes: false, targets: false, roster: false };
   // currentSub tracks which sub-page is visible so renders can be skipped
   let currentSub = 'summary';
 
@@ -2914,6 +2914,7 @@ Powered by Payment Integrity IGNITE
       case 'ar':       AR.render(); break;
       case 'mynotes':  NOTES.render(); break;
       case 'targets':  TGT.render(); break;
+      case 'roster':   RSTR.render(); break;
     }
   }
 
@@ -5532,6 +5533,110 @@ const TGT = (() => {
 })();
 
 /* ═══════════════════════════════════════════════════════════════════════
+   ROSTER — Leadership Portal sub-page (data-lp-sub="roster").
+   Read-only browser over D_DIM: function pills, AM select, text search.
+   Roster maintenance stays in the CGS roster file (Refresh_ORBIT.ps1);
+   this module only displays the current snapshot.
+   ═══════════════════════════════════════════════════════════════════════ */
+const RSTR = (() => {
+  const FN_LABELS = {
+    'cash-control':    'Cash Control',
+    'cob':             'COB',
+    'collections':     'Collections',
+    'dispute-triage':  'Dispute Triage',
+    'disputes-intakes':'Disputes & Intakes',
+    'iqt':             'IQT',
+    'non-cob':         'NON COB',
+    'prepay':          'Prepay',
+  };
+  const el  = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g,
+    c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const dim = () => (typeof D_DIM !== 'undefined' ? D_DIM : []);
+
+  const S = { fn: 'all', am: 'all', search: '', built: false };
+
+  function tenure(hire) {
+    if (!hire) return '—';
+    const d = new Date(hire);
+    if (isNaN(d)) return '—';
+    const months = Math.max(0, Math.floor((Date.now() - d.getTime()) / (365.25 * 24 * 3600 * 1000 / 12)));
+    const y = Math.floor(months / 12), m = months % 12;
+    return y ? `${y}y ${m}m` : `${m}m`;
+  }
+
+  function renderPills() {
+    const wrap = el('rst-fn-pills');
+    if (!wrap) return;
+    const inRoster = [...new Set(dim().map(d => d.fn))];
+    const list = ['all', ...Object.keys(FN_LABELS).filter(f => inRoster.includes(f))];
+    wrap.innerHTML = list.map(f =>
+      `<button class="orbit-pill${f === S.fn ? ' is-active' : ''}" data-rst-fn="${esc(f)}" type="button">${f === 'all' ? 'All Functions' : esc(FN_LABELS[f] || f)}</button>`
+    ).join('');
+    wrap.querySelectorAll('[data-rst-fn]').forEach(b =>
+      b.addEventListener('click', () => { S.fn = b.dataset.rstFn; renderPills(); renderTable(); }));
+  }
+
+  function buildAmSelect() {
+    const sel = el('rst-am');
+    if (!sel) return;
+    const list = [...new Set(dim().map(d => d.am).filter(Boolean))].sort();
+    sel.innerHTML = '<option value="all">All Assistant Managers</option>' +
+      list.map(a => `<option value="${esc(a)}">${esc(a)}</option>`).join('');
+    sel.value = S.am;
+  }
+
+  function renderTable() {
+    const tb = el('rst-tbody'), st = el('rst-status');
+    if (!tb) return;
+    const q = S.search.toLowerCase();
+    const rows = dim()
+      .filter(d => (S.fn === 'all' || d.fn === S.fn)
+                && (S.am === 'all' || d.am === S.am)
+                && (!q || String(d.n).toLowerCase().includes(q) || String(d.id).toLowerCase().includes(q)))
+      .sort((a, b) => String(a.n).localeCompare(String(b.n)));
+    tb.innerHTML = rows.length ? rows.map(d => `<tr>
+      <td>${esc(d.id)}</td>
+      <td class="col-associate">${esc(d.n)}</td>
+      <td>${esc(FN_LABELS[d.fn] || d.fn)}</td>
+      <td>${esc(d.am)}</td>
+      <td>${esc(d.mgr)}</td>
+      <td>${esc(d.pos)}</td>
+      <td>${esc(d.hire)}</td>
+      <td class="col-num">${tenure(d.hire)}</td>
+    </tr>`).join('') : '<tr><td colspan="8">No associates match the current filters.</td></tr>';
+    if (st) {
+      const total = dim().length;
+      st.textContent = rows.length === total
+        ? `${total} associates`
+        : `${rows.length} of ${total} associates`;
+    }
+  }
+
+  function render() {
+    if (!AUTH.canAccessPortal()) return;
+    if (!S.built) { buildAmSelect(); S.built = true; }
+    renderPills();
+    renderTable();
+  }
+
+  function init() {
+    const am = el('rst-am');
+    if (am) am.addEventListener('change', () => { S.am = am.value; renderTable(); });
+    const sr = el('rst-search');
+    if (sr) {
+      let t;
+      sr.addEventListener('input', () => {
+        clearTimeout(t);
+        t = setTimeout(() => { S.search = sr.value.trim(); renderTable(); }, 180);
+      });
+    }
+  }
+
+  return { init, render };
+})();
+
+/* ═══════════════════════════════════════════════════════════════════════
    ORBIT USAGE — admin-only presence panel.
    Button (#usage-btn) is admin-only; the modal lists the newest session
    per signed-in user from the orbit_active_users RPC. "Active now" =
@@ -5653,6 +5758,7 @@ document.addEventListener('DOMContentLoaded', () => {
   RAIL.init();    // TEMPUS-style left rail — collapse state + module routing
   USAGE.init();   // Orbit Usage — admin-only presence button + modal
   TGT.init();     // Targets — Leadership Portal per-day target entry
+  RSTR.init();    // Roster — Leadership Portal roster browser
 });
 
 
