@@ -5404,11 +5404,30 @@ const TGT = (() => {
     renderTable();
   }
 
+  function applyAll() {
+    const bulk = el('tgt-bulk');
+    const v = bulk ? bulk.value.trim() : '';
+    if (v === '' || isNaN(parseFloat(v)) || parseFloat(v) < 0) {
+      status('Enter a target to apply to all.', 'err');
+      if (bulk) bulk.focus();
+      return;
+    }
+    const inputs = document.querySelectorAll('#tgt-tbody .tgt-input');
+    if (!inputs.length) { status('No associates listed.', 'err'); return; }
+    inputs.forEach(i => { i.value = v; });
+    status(`Applied ${v} to ${inputs.length} associate${inputs.length === 1 ? '' : 's'} — click Save Targets to commit.`, 'ok');
+    if (bulk) bulk.select();
+  }
+
   function init() {
     const d = el('tgt-date');
     if (d) d.addEventListener('change', () => { S.date = d.value || todayStr(); render(); });
     const s = el('tgt-save');
     if (s) s.addEventListener('click', save);
+    const a = el('tgt-apply-all');
+    if (a) a.addEventListener('click', applyAll);
+    const b = el('tgt-bulk');
+    if (b) b.addEventListener('keydown', e => { if (e.key === 'Enter') applyAll(); });
   }
 
   return { init, render };
