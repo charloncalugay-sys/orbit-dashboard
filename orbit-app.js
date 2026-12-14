@@ -5554,19 +5554,15 @@ const RSTR = (() => {
     c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const dim = () => (typeof D_DIM !== 'undefined' ? D_DIM : []);
 
-  const S = { fn: 'all', am: 'all', mgr: 'all', search: '', built: false };
+  const S = { fn: 'all', am: 'all', mgr: 'all', pos: 'all', search: '', built: false };
 
-  function fillSelect(selId, current, allLabel, values) {
+  function fillSelect(selId, key, allLabel, values) {
     const sel = el(selId);
     if (!sel) return;
     sel.innerHTML = `<option value="all">${allLabel}</option>` +
       values.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
-    sel.value = values.includes(current) ? current : 'all';
-    if (sel.value === 'all') {
-      if (selId === 'rst-fn')  S.fn  = 'all';
-      if (selId === 'rst-am')  S.am  = 'all';
-      if (selId === 'rst-mgr') S.mgr = 'all';
-    }
+    sel.value = values.includes(S[key]) ? S[key] : 'all';
+    S[key] = sel.value;
   }
 
   function buildFilters() {
@@ -5575,15 +5571,17 @@ const RSTR = (() => {
     const fnNames = Object.keys(FN_LABELS).filter(f => inRoster.has(f));
     const fnSel = el('rst-fn');
     if (fnSel) {
-      fnSel.innerHTML = '<option value="all">All Functions</option>' +
+      fnSel.innerHTML = '<option value="all">Function: All</option>' +
         fnNames.map(f => `<option value="${esc(f)}">${esc(FN_LABELS[f])}</option>`).join('');
       fnSel.value = fnNames.includes(S.fn) ? S.fn : 'all';
       S.fn = fnSel.value;
     }
-    fillSelect('rst-am',  S.am,  'All Assistant Managers',
+    fillSelect('rst-am',  'am',  'Assistant Manager: All',
       [...new Set(d.map(x => x.am).filter(Boolean))].sort());
-    fillSelect('rst-mgr', S.mgr, 'All Managers',
+    fillSelect('rst-mgr', 'mgr', 'Manager: All',
       [...new Set(d.map(x => x.mgr).filter(Boolean))].sort());
+    fillSelect('rst-pos', 'pos', 'Position: All',
+      [...new Set(d.map(x => x.pos).filter(Boolean))].sort());
   }
 
   function tenure(hire) {
@@ -5603,6 +5601,7 @@ const RSTR = (() => {
       .filter(d => (S.fn === 'all' || d.fn === S.fn)
                 && (S.am === 'all' || d.am === S.am)
                 && (S.mgr === 'all' || d.mgr === S.mgr)
+                && (S.pos === 'all' || d.pos === S.pos)
                 && (!q || String(d.n).toLowerCase().includes(q) || String(d.id).toLowerCase().includes(q)))
       .sort((a, b) => String(a.n).localeCompare(String(b.n)));
     tb.innerHTML = rows.length ? rows.map(d => `<tr>
@@ -5630,9 +5629,13 @@ const RSTR = (() => {
   }
 
   function init() {
-    [['rst-fn', 'fn'], ['rst-am', 'am'], ['rst-mgr', 'mgr']].forEach(([id, key]) => {
+    [['rst-fn', 'fn'], ['rst-am', 'am'], ['rst-mgr', 'mgr'], ['rst-pos', 'pos']].forEach(([id, key]) => {
       const sel = el(id);
-      if (sel) sel.addEventListener('change', () => { S[key] = sel.value; renderTable(); });
+      if (sel) sel.addEventListener('change', () => {
+        S[key] = sel.value;
+        sel.classList.toggle('rst-col-filter--on', sel.value !== 'all');
+        renderTable();
+      });
     });
     const sr = el('rst-search');
     if (sr) {

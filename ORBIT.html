@@ -918,35 +918,8 @@
       <div class="lp-section__head lp-section__head--filters">
         <h2 class="lp-section__title">Roster</h2>
         <div class="rst-head-filters" aria-label="Roster filters">
-          <div class="orbit-filters__group">
-            <span class="orbit-filters__label">Function</span>
-            <div class="orbit-filters__select-wrap">
-              <select class="orbit-select" id="rst-fn" aria-label="Filter roster by function">
-                <option value="all">All Functions</option>
-              </select>
-            </div>
-          </div>
-          <div class="orbit-filters__group">
-            <span class="orbit-filters__label">Assistant Manager</span>
-            <div class="orbit-filters__select-wrap">
-              <select class="orbit-select" id="rst-am" aria-label="Filter roster by assistant manager">
-                <option value="all">All Assistant Managers</option>
-              </select>
-            </div>
-          </div>
-          <div class="orbit-filters__group">
-            <span class="orbit-filters__label">Manager</span>
-            <div class="orbit-filters__select-wrap">
-              <select class="orbit-select" id="rst-mgr" aria-label="Filter roster by manager">
-                <option value="all">All Managers</option>
-              </select>
-            </div>
-          </div>
-          <div class="orbit-filters__group">
-            <span class="orbit-filters__label">Search</span>
-            <input class="orbit-input" id="rst-search" type="search"
-                   placeholder="Associate or domain ID&hellip;" aria-label="Search roster" />
-          </div>
+          <input class="orbit-input" id="rst-search" type="search"
+                 placeholder="Search associate or domain ID&hellip;" aria-label="Search roster" />
         </div>
       </div>
       <div class="lp-section__rule" style="margin-bottom:10px">Current assignments from the CGS roster — updated on each refresh</div>
@@ -956,10 +929,10 @@
             <tr>
               <th>Domain ID</th>
               <th class="col-associate">Associate</th>
-              <th>Function</th>
-              <th>Assistant Manager</th>
-              <th>Manager</th>
-              <th>Position</th>
+              <th><select class="rst-col-filter" id="rst-fn" aria-label="Filter by function"></select></th>
+              <th><select class="rst-col-filter" id="rst-am" aria-label="Filter by assistant manager"></select></th>
+              <th><select class="rst-col-filter" id="rst-mgr" aria-label="Filter by manager"></select></th>
+              <th><select class="rst-col-filter" id="rst-pos" aria-label="Filter by position"></select></th>
               <th>Hire Date</th>
               <th class="col-num">Tenure</th>
             </tr>
