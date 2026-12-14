@@ -80,3 +80,7 @@ end $$;
 
 grant execute on function orbit_roster_ovr_save(text, text, text, text, date) to anon, authenticated;
 grant execute on function orbit_roster_ovr_list(text)                         to anon, authenticated;
+
+-- Force PostgREST to pick up the new function signature immediately
+-- (avoids "not found in the schema cache" right after running).
+notify pgrst, 'reload schema';

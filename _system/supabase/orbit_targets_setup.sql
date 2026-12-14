@@ -76,3 +76,6 @@ end $$;
 
 grant execute on function orbit_targets_save(text, jsonb)        to anon, authenticated;
 grant execute on function orbit_targets_list(text, date, date)   to anon, authenticated;
+
+-- Force PostgREST to pick up the new functions immediately.
+notify pgrst, 'reload schema';
