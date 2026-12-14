@@ -88,8 +88,8 @@ async function targetsSave(rows)      { return rpc('orbit_targets_save', { p_tok
 
 /* ── Roster AM-override RPCs ── */
 async function rosterOvrList()        { return rpc('orbit_roster_ovr_list', { p_token: getTok() }); }
-async function rosterOvrSave(id, am, eff) { return rpc('orbit_roster_ovr_save',
-  { p_token: getTok(), p_domain: id, p_am: am, p_effective: eff }); }
+async function rosterOvrSave(id, am, fn, eff) { return rpc('orbit_roster_ovr_save',
+  { p_token: getTok(), p_domain: id, p_am: am, p_fn: fn, p_effective: eff }); }
 
 /* ── My Notes RPCs (server-side note storage, scoped by session) ── */
 /* ── Presence / usage RPCs ── */

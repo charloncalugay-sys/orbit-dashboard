@@ -20,12 +20,16 @@ create table if not exists orbit_roster_overrides (
 );
 create index if not exists ix_orbit_roster_ovr_date on orbit_roster_overrides (effective_date);
 
+-- fn column added 2026-12: overrides can reassign function as well as AM.
+alter table orbit_roster_overrides add column if not exists fn text;
+
 alter table orbit_roster_overrides enable row level security;
 
--- Set (or clear) an AM override for one associate.
--- p_am NULL -> delete the override (reset to CGS roster value).
+-- Set (or clear) an AM/function override for one associate.
+-- Both p_am and p_fn NULL -> delete the override (back to CGS roster).
+drop function if exists orbit_roster_ovr_save(text, text, text, date);
 create or replace function orbit_roster_ovr_save(p_token text, p_domain text,
-        p_am text, p_effective date)
+        p_am text, p_fn text, p_effective date)
 returns json language plpgsql security definer set search_path = public, extensions as $$
 declare s orbit_sessions%rowtype;
 begin
@@ -36,17 +40,18 @@ begin
   if p_domain is null or trim(p_domain) = '' then
     return json_build_object('ok', false, 'error', 'Missing domain id.');
   end if;
-  if p_am is null then
+  if p_am is null and p_fn is null then
     delete from orbit_roster_overrides where domain_id = p_domain;
     return json_build_object('ok', true, 'deleted', true);
   end if;
   if p_effective is null then
     return json_build_object('ok', false, 'error', 'Effective date is required.');
   end if;
-  insert into orbit_roster_overrides (domain_id, am, effective_date, entered_by, updated_at)
-  values (p_domain, p_am, p_effective, s.domain_id, now())
+  insert into orbit_roster_overrides (domain_id, am, fn, effective_date, entered_by, updated_at)
+  values (p_domain, p_am, p_fn, p_effective, s.domain_id, now())
   on conflict (domain_id)
   do update set am = excluded.am,
+                fn = excluded.fn,
                 effective_date = excluded.effective_date,
                 entered_by = excluded.entered_by,
                 updated_at = now();
@@ -65,7 +70,7 @@ begin
   return (
     select json_build_object('ok', true, 'overrides', coalesce(json_agg(row_to_json(t)), '[]'::json))
     from (
-      select domain_id as id, am, effective_date as effective,
+      select domain_id as id, am, fn, effective_date as effective,
              entered_by, updated_at
         from orbit_roster_overrides
        order by updated_at desc
@@ -73,5 +78,5 @@ begin
   );
 end $$;
 
-grant execute on function orbit_roster_ovr_save(text, text, text, date) to anon, authenticated;
-grant execute on function orbit_roster_ovr_list(text)                  to anon, authenticated;
+grant execute on function orbit_roster_ovr_save(text, text, text, text, date) to anon, authenticated;
+grant execute on function orbit_roster_ovr_list(text)                         to anon, authenticated;

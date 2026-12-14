@@ -5548,6 +5548,7 @@ const RSTR = (() => {
     'iqt':             'IQT',
     'non-cob':         'NON COB',
     'prepay':          'Prepay',
+    'ignite':          'IGNITE',
   };
   const el  = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g,
@@ -5558,17 +5559,25 @@ const RSTR = (() => {
               built: false, ovr: {}, editing: null };
   const todayStr = () => new Date().toLocaleDateString('en-CA');
 
-  /* Effective AM for a roster entry: override applies on/after its
-     effective_date; future-dated overrides stay scheduled (shown as a cue). */
+  /* Effective AM/function: override applies on/after its effective_date;
+     future-dated overrides stay scheduled (shown as a cue). */
   function effAm(d) {
     const o = S.ovr[d.id];
-    return (o && o.effective <= todayStr()) ? o.am : d.am;
+    return (o && o.effective <= todayStr() && o.am) ? o.am : d.am;
+  }
+  function effFn(d) {
+    const o = S.ovr[d.id];
+    return (o && o.effective <= todayStr() && o.fn) ? o.fn : d.fn;
   }
   function amList() {
     const d = dim();
     const set = new Set(d.map(x => x.am).filter(Boolean));
     Object.values(S.ovr).forEach(o => { if (o.am) set.add(o.am); });
     return [...set].sort();
+  }
+  function fnList() {
+    // All known functions — includes IGNITE so associates can be moved there
+    return Object.keys(FN_LABELS);
   }
 
   async function loadOverrides() {
@@ -5591,8 +5600,7 @@ const RSTR = (() => {
 
   function buildFilters() {
     const d = dim();
-    const inRoster = new Set(d.map(x => x.fn));
-    const fnNames = Object.keys(FN_LABELS).filter(f => inRoster.has(f));
+    const fnNames = fnList();
     const fnSel = el('rst-fn');
     if (fnSel) {
       fnSel.innerHTML = '<option value="all">Function: All</option>' +
@@ -5619,11 +5627,21 @@ const RSTR = (() => {
   function amCellHtml(d) {
     const o = S.ovr[d.id];
     const cur = effAm(d);
-    const overridden = o && o.effective <= todayStr() && o.am !== d.am;
-    const scheduled  = o && o.effective > todayStr();
+    const overridden = o && o.effective <= todayStr() && o.am && o.am !== d.am;
+    const scheduled  = o && o.effective > todayStr() && o.am;
     let html = `<span${overridden ? ' class="rst-am--ovr" title="Manual override — CGS roster shows ' + esc(d.am) + '"' : ''}>${esc(cur)}</span>`;
     if (scheduled) html += ` <span class="rst-am--sched" title="Scheduled change">&rarr; ${esc(o.am)} ${esc(o.effective)}</span>`;
-    html += ` <button class="rst-edit" data-rst-edit="${esc(d.id)}" type="button" title="Edit assistant manager">&#9998;</button>`;
+    html += ` <button class="rst-edit" data-rst-edit="${esc(d.id)}" type="button" title="Edit assignment">&#9998;</button>`;
+    return html;
+  }
+
+  function fnCellHtml(d) {
+    const o = S.ovr[d.id];
+    const cur = effFn(d);
+    const overridden = o && o.effective <= todayStr() && o.fn && o.fn !== d.fn;
+    const scheduled  = o && o.effective > todayStr() && o.fn;
+    let html = `<span${overridden ? ' class="rst-am--ovr" title="Manual override — CGS roster shows ' + esc(FN_LABELS[d.fn] || d.fn) + '"' : ''}>${esc(FN_LABELS[cur] || cur)}</span>`;
+    if (scheduled) html += ` <span class="rst-am--sched" title="Scheduled change">&rarr; ${esc(FN_LABELS[o.fn] || o.fn)} ${esc(o.effective)}</span>`;
     return html;
   }
 
@@ -5637,14 +5655,17 @@ const RSTR = (() => {
 
   function editRowHtml(d) {
     const o = S.ovr[d.id];
-    const cur = o ? o.am : d.am;
-    const opts = amList().map(a =>
-      `<option value="${esc(a)}"${a === cur ? ' selected' : ''}>${esc(a)}</option>`).join('');
+    const curAm = o && o.am ? o.am : d.am;
+    const curFn = o && o.fn ? o.fn : d.fn;
+    const amOpts = amList().map(a =>
+      `<option value="${esc(a)}"${a === curAm ? ' selected' : ''}>${esc(a)}</option>`).join('');
+    const fnOpts = fnList().map(f =>
+      `<option value="${esc(f)}"${f === curFn ? ' selected' : ''}>${esc(FN_LABELS[f] || f)}</option>`).join('');
     return `<tr class="rst-row--editing">
       <td>${esc(d.id)}</td>
       <td class="col-associate">${esc(d.n)}</td>
-      <td>${esc(FN_LABELS[d.fn] || d.fn)}</td>
-      <td><select class="orbit-select rst-am-edit" data-rst-am-for="${esc(d.id)}">${opts}</select></td>
+      <td><select class="orbit-select rst-fn-edit" data-rst-fn-for="${esc(d.id)}">${fnOpts}</select></td>
+      <td><select class="orbit-select rst-am-edit" data-rst-am-for="${esc(d.id)}">${amOpts}</select></td>
       <td><input class="orbit-input rst-eff-edit" type="date" data-rst-eff-for="${esc(d.id)}"
            value="${o ? esc(o.effective) : todayStr()}" aria-label="Effective date"></td>
       <td>${esc(d.mgr)}</td>
@@ -5660,24 +5681,27 @@ const RSTR = (() => {
 
   async function saveOverride(id) {
     const amSel  = document.querySelector(`[data-rst-am-for="${id}"]`);
+    const fnSel  = document.querySelector(`[data-rst-fn-for="${id}"]`);
     const effInp = document.querySelector(`[data-rst-eff-for="${id}"]`);
     const d = dim().find(x => x.id === id);
-    if (!amSel || !effInp || !d) return;
-    const picked = amSel.value;
-    const am  = picked === d.am ? null : picked;   // picking the CGS roster AM clears the override
+    if (!amSel || !fnSel || !effInp || !d) return;
+    const am  = amSel.value !== d.am ? amSel.value : null;   // CGS value → no override
+    const fn  = fnSel.value !== d.fn ? fnSel.value : null;
     const eff = effInp.value || todayStr();
     const st = el('rst-status');
     if (st) st.textContent = 'Saving…';
     const res = (typeof ORBIT_SVC !== 'undefined' && ORBIT_SVC.rosterOvrSave)
-      ? await ORBIT_SVC.rosterOvrSave(id, am, eff)
+      ? await ORBIT_SVC.rosterOvrSave(id, am, fn, eff)
       : { ok: false, error: 'Service unavailable — hard-refresh.' };
     S.editing = null;
     if (res && res.ok) {
       await loadOverrides();
       buildFilters(); renderTable();
-      if (st) st.textContent = am
-        ? `Saved — ${d.n} now under ${am} effective ${eff}.`
-        : `Cleared — ${d.n} back to ${d.am}.`;
+      if (st) {
+        st.textContent = (am || fn)
+          ? `Saved — ${d.n}${am ? ' → ' + am : ''}${fn ? ' → ' + (FN_LABELS[fn] || fn) : ''} effective ${eff}.`
+          : `Cleared — ${d.n} back to roster assignment.`;
+      }
     } else if (st) {
       st.textContent = (res && res.error) || 'Save failed.';
     }
@@ -5713,8 +5737,8 @@ const RSTR = (() => {
     if (!tb) return;
     const q = S.search.toLowerCase();
     const rows = dim()
-      .map(d => ({ ...d, _effAm: effAm(d) }))
-      .filter(d => (S.fn === 'all' || d.fn === S.fn)
+      .map(d => ({ ...d, _effAm: effAm(d), _effFn: effFn(d) }))
+      .filter(d => (S.fn === 'all' || d._effFn === S.fn)
                 && (S.am === 'all' || d._effAm === S.am)
                 && (S.mgr === 'all' || d.mgr === S.mgr)
                 && (S.pos === 'all' || d.pos === S.pos)
@@ -5725,7 +5749,7 @@ const RSTR = (() => {
       return `<tr>
         <td>${esc(d.id)}</td>
         <td class="col-associate">${esc(d.n)}</td>
-        <td>${esc(FN_LABELS[d.fn] || d.fn)}</td>
+        <td>${fnCellHtml(d)}</td>
         <td>${amCellHtml(d)}</td>
         <td>${effCellHtml(d)}</td>
         <td>${esc(d.mgr)}</td>
@@ -5740,7 +5764,7 @@ const RSTR = (() => {
       const nOvr = Object.values(S.ovr).filter(o => o.effective <= todayStr()).length;
       const nSched = Object.values(S.ovr).filter(o => o.effective > todayStr()).length;
       st.textContent = `${rows.length === total ? total : rows.length + ' of ' + total} associates` +
-        (nOvr ? ` · ${nOvr} AM override${nOvr === 1 ? '' : 's'}` : '') +
+        (nOvr ? ` · ${nOvr} override${nOvr === 1 ? '' : 's'}` : '') +
         (nSched ? ` · ${nSched} scheduled` : '');
     }
   }
