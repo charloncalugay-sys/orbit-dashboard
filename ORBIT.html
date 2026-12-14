@@ -889,7 +889,7 @@
       <div class="orbit-table-wrap">
         <table class="orbit-table lp-table" aria-label="Associate targets">
           <thead>
-            <tr>
+            <tr id="tgt-head-row">
               <th>Domain ID</th>
               <th class="col-associate">Associate</th>
               <th>Date</th>
@@ -901,6 +901,8 @@
       </div>
       <div class="tgt-footer">
         <span class="tgt-status" id="tgt-status" role="status"></span>
+        <button class="orbit-btn orbit-btn--ghost" id="tgt-consolidated" type="button">Consolidated View</button>
+        <button class="orbit-btn orbit-btn--ghost" id="tgt-download" type="button">Download</button>
         <input class="tgt-input tgt-input--bulk" id="tgt-bulk" type="number" min="0" step="any"
                placeholder="Target" aria-label="Apply one target to all listed associates" />
         <button class="orbit-btn orbit-btn--ghost" id="tgt-apply-all" type="button">Apply to All</button>

@@ -1737,6 +1737,19 @@ img,svg { display: block; max-width: 100%; }
 }
 .tgt-status { margin-right: auto; font: 500 11.5px/1.4 var(--font-ui, 'Inter', sans-serif); color: var(--text-muted); }
 .tgt-input--bulk { width: 110px; text-align: left; }
+/* Pill cue: a target is already set for this AM / function on the picked date */
+.orbit-pill--set::after {
+  content: '';
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--green-pass, #1f9d55);
+  margin-left: 6px; flex: none;
+}
+.orbit-pill.is-active.orbit-pill--set::after { background: var(--white); }
+#tgt-consolidated.is-active {
+  background: var(--purple-primary); border-color: var(--purple-primary); color: var(--white);
+}
+#tgt-bulk.is-hidden, #tgt-apply-all.is-hidden, #tgt-save.is-hidden { display: none; }
+.tgt-row--unset td { color: var(--text-dim); }
 .tgt-status--ok  { color: var(--green-pass, #1f9d55); }
 .tgt-status--err { color: var(--red-fail); }
 

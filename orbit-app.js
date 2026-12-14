@@ -5284,7 +5284,8 @@ const TGT = (() => {
     c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const todayStr = () => new Date().toLocaleDateString('en-CA');   // YYYY-MM-DD local
 
-  const S = { am: null, fn: 'disputes-intakes', date: todayStr(), stored: {}, loaded: false };
+  const S = { am: null, fn: 'disputes-intakes', date: todayStr(), stored: {}, loaded: false, consolidated: false };
+  const dimById = () => Object.fromEntries((typeof D_DIM !== 'undefined' ? D_DIM : []).map(d => [d.id, d]));
 
   function ams() {
     return [...new Set((typeof D_DIM !== 'undefined' ? D_DIM : [])
@@ -5303,6 +5304,14 @@ const TGT = (() => {
   }
 
   function renderPills() {
+    // Cue sets: AMs / functions that already have ≥1 stored target for the date
+    const dimMap = dimById();
+    const amSet = new Set(), fnSet = new Set();
+    Object.values(S.stored).forEach(t => {
+      fnSet.add(t.fn);
+      const d = dimMap[t.id];
+      if (d && d.am) amSet.add(d.am);
+    });
     const amWrap = el('tgt-am-pills'), fnWrap = el('tgt-fn-pills');
     if (amWrap) {
       const u = AUTH.user();
@@ -5311,7 +5320,7 @@ const TGT = (() => {
         S.am = (u && list.includes(u.am)) ? u.am : (list[0] || null);
       }
       amWrap.innerHTML = ams().map(a =>
-        `<button class="orbit-pill${a === S.am ? ' is-active' : ''}" data-tgt-am="${esc(a)}" type="button">${esc(a)}</button>`
+        `<button class="orbit-pill${a === S.am ? ' is-active' : ''}${amSet.has(a) ? ' orbit-pill--set' : ''}" data-tgt-am="${esc(a)}" type="button">${esc(a)}</button>`
       ).join('');
       amWrap.querySelectorAll('[data-tgt-am]').forEach(b =>
         b.addEventListener('click', () => { S.am = b.dataset.tgtAm; renderPills(); renderTable(); }));
@@ -5320,7 +5329,7 @@ const TGT = (() => {
       const list = fns();
       if (!list.includes(S.fn)) S.fn = list[0] || S.fn;
       fnWrap.innerHTML = list.map(f =>
-        `<button class="orbit-pill${f === S.fn ? ' is-active' : ''}" data-tgt-fn="${esc(f)}" type="button">${esc(FN_LABELS[f] || f)}</button>`
+        `<button class="orbit-pill${f === S.fn ? ' is-active' : ''}${fnSet.has(f) ? ' orbit-pill--set' : ''}" data-tgt-fn="${esc(f)}" type="button">${esc(FN_LABELS[f] || f)}</button>`
       ).join('');
       fnWrap.querySelectorAll('[data-tgt-fn]').forEach(b =>
         b.addEventListener('click', () => { S.fn = b.dataset.tgtFn; renderPills(); renderTable(); }));
@@ -5339,11 +5348,58 @@ const TGT = (() => {
     S.loaded = true;
   }
 
+  function completion() {
+    const dim = typeof D_DIM !== 'undefined' ? D_DIM : [];
+    let set = 0, offRoster = 0;
+    dim.forEach(d => { if (S.stored[d.id + '|' + d.fn]) set++; });
+    Object.values(S.stored).forEach(t => {
+      if (!dim.some(d => d.id === t.id && d.fn === t.fn)) offRoster++;
+    });
+    return { set, expected: dim.length, offRoster };
+  }
+
+  function renderHeader() {
+    const tr = el('tgt-head-row');
+    if (!tr) return;
+    tr.innerHTML = S.consolidated
+      ? '<th>Assistant Manager</th><th>Function</th><th>Domain ID</th><th class="col-associate">Associate</th><th>Date</th><th class="col-num">Target</th>'
+      : '<th>Domain ID</th><th class="col-associate">Associate</th><th>Date</th><th class="col-num">Target</th>';
+  }
+
   function renderTable() {
     const tb = el('tgt-tbody');
     if (!tb) return;
+    renderHeader();
+    const dim = typeof D_DIM !== 'undefined' ? D_DIM : [];
+    const c = completion();
+
+    if (S.consolidated) {
+      // Read-only view: every roster associate, grouped by AM then function
+      const rows = dim.slice().sort((a, b) =>
+        String(a.am).localeCompare(String(b.am)) ||
+        String(a.fn).localeCompare(String(b.fn)) ||
+        String(a.n).localeCompare(String(b.n)));
+      if (!rows.length) { tb.innerHTML = '<tr><td colspan="6">Roster is empty.</td></tr>'; return; }
+      tb.innerHTML = rows.map(d => {
+        const t = S.stored[d.id + '|' + d.fn];
+        return `<tr${t ? '' : ' class="tgt-row--unset"'}>
+          <td>${esc(d.am)}</td>
+          <td>${esc(FN_LABELS[d.fn] || d.fn)}</td>
+          <td>${esc(d.id)}</td>
+          <td class="col-associate">${esc(d.n)}</td>
+          <td>${esc(S.date)}</td>
+          <td class="col-num">${t ? esc(t.tgt) : '—'}</td>
+        </tr>`;
+      }).join('');
+      status(`${c.set}/${c.expected} targets set for ${S.date}` +
+             (c.offRoster ? ` · ${c.offRoster} off-roster` : '') +
+             (c.set === c.expected && c.expected ? ' — all set' : ''),
+             c.set === c.expected && c.expected ? 'ok' : '');
+      return;
+    }
+
     if (!S.am) { tb.innerHTML = '<tr><td colspan="4">No assistant managers on the roster.</td></tr>'; return; }
-    const rows = (typeof D_DIM !== 'undefined' ? D_DIM : [])
+    const rows = dim
       .filter(d => d.am === S.am && d.fn === S.fn)
       .sort((a, b) => String(a.n).localeCompare(String(b.n)));
     if (!rows.length) {
@@ -5362,11 +5418,9 @@ const TGT = (() => {
               placeholder="—" aria-label="Target for ${esc(d.n)}"></td>
       </tr>`;
     }).join('');
-    const n = Object.keys(S.stored).filter(k => {
-      const t = S.stored[k];
-      return t && t.fn === S.fn && rows.some(d => d.id === t.id);
-    }).length;
-    status(`${rows.length} associates · ${n} target${n === 1 ? '' : 's'} already set for ${S.date}`);
+    const n = rows.filter(d => S.stored[d.id + '|' + d.fn]).length;
+    status(`${n}/${rows.length} set here · ${c.set}/${c.expected} overall for ${S.date}`,
+           n === rows.length ? 'ok' : '');
   }
 
   async function save() {
@@ -5404,6 +5458,45 @@ const TGT = (() => {
     renderTable();
   }
 
+  function download() {
+    const dim = typeof D_DIM !== 'undefined' ? D_DIM : [];
+    const escCsv = s => {
+      const v = String(s ?? '');
+      return /[,"\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+    };
+    const rows = dim.slice().sort((a, b) =>
+      String(a.am).localeCompare(String(b.am)) ||
+      String(a.fn).localeCompare(String(b.fn)) ||
+      String(a.n).localeCompare(String(b.n)));
+    const lines = ['Assistant Manager,Function,Domain ID,Associate,Date,Target'];
+    rows.forEach(d => {
+      const t = S.stored[d.id + '|' + d.fn];
+      lines.push([d.am, FN_LABELS[d.fn] || d.fn, d.id, d.n, S.date, t ? t.tgt : '']
+        .map(escCsv).join(','));
+    });
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `ORBIT_Targets_${S.date}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(a.href);
+  }
+
+  function setConsolidated(on) {
+    S.consolidated = !!on;
+    const btn = el('tgt-consolidated');
+    if (btn) {
+      btn.classList.toggle('is-active', S.consolidated);
+      btn.textContent = S.consolidated ? 'Edit View' : 'Consolidated View';
+    }
+    ['tgt-bulk', 'tgt-apply-all', 'tgt-save'].forEach(id => {
+      const e = el(id); if (e) e.classList.toggle('is-hidden', S.consolidated);
+    });
+    renderTable();
+  }
+
   function applyAll() {
     const bulk = el('tgt-bulk');
     const v = bulk ? bulk.value.trim() : '';
@@ -5428,6 +5521,10 @@ const TGT = (() => {
     if (a) a.addEventListener('click', applyAll);
     const b = el('tgt-bulk');
     if (b) b.addEventListener('keydown', e => { if (e.key === 'Enter') applyAll(); });
+    const cv = el('tgt-consolidated');
+    if (cv) cv.addEventListener('click', () => setConsolidated(!S.consolidated));
+    const dl = el('tgt-download');
+    if (dl) dl.addEventListener('click', download);
   }
 
   return { init, render };
