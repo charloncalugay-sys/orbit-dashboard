@@ -19,8 +19,30 @@
 // They do NOT respond to Manager or Associate filters.
 // Only the selected month changes the business-day count.
 const ENT = {
-  RATE: 29.75,       // standard daily production rate per associate
-  HEADCOUNT: 28,     // billable headcount (update when roster changes)
+  // Per-function enterprise plan: rate = standard daily production rate
+  // per associate, hc = approved billable headcount. PrePay rolls up to
+  // "PrePay Regular" as its headline — branch detail lives in
+  // PREPAY_BRANCHES and surfaces via the drill-down on the KPI card.
+  PLANS: {
+    'disputes-intakes': { rate: 29.75, hc: 62 },
+    'dispute-triage':   { rate: 30,    hc: 4  },
+    'cash-control':     { rate: 28,    hc: 50 },
+    'collections':      { rate: 60,    hc: 6  },
+    'cob':              { rate: 39,    hc: 20 },
+    'iqt':              { rate: 29.25, hc: 16 },
+    'non-cob':          { rate: 44.72, hc: 37 },
+    'prepay':           { rate: 68,    hc: 23 },   // headline: PrePay Regular
+  },
+  PREPAY_BRANCHES: [
+    { label: 'PrePay Regular',          rate: 68, hc: 23 },
+    { label: 'Algorithm & ITS Home',    rate: 68, hc: 23 },
+    { label: 'PrePay PNJ',              rate: 30, hc: 23 },
+    { label: 'PrePay ITS Host PNJ',     rate: 30, hc: 23 },
+    { label: 'PrePay ITS Host Regular', rate: 53, hc: 23 },
+  ],
+
+  // Active plan for the currently selected function (null = no plan).
+  plan() { return ENT.PLANS[CUR_FN] || null; },
 
   // US Federal holidays observed in 2026 (date strings yyyy-MM-dd).
   // Observed rule applied: if holiday falls Sat → Fri, Sun → Mon.
@@ -55,11 +77,13 @@ const ENT = {
     return count;
   },
 
-  // Returns { target, bizDays } for a ym, or null when ym === 'all'.
+  // Returns { target, bizDays } for a ym, or null when ym === 'all'
+  // or the active function has no enterprise plan.
   compute(ym) {
     const bd = ENT.bizDays(ym);
-    if (bd === null) return null;
-    return { target: Math.round(ENT.RATE * ENT.HEADCOUNT * bd * 100) / 100, bizDays: bd };
+    const p  = ENT.plan();
+    if (bd === null || !p) return null;
+    return { target: Math.round(p.rate * p.hc * bd * 100) / 100, bizDays: bd };
   },
 };
 
@@ -803,12 +827,35 @@ function renderEnterpriseKPIs() {
   // Manager/Associate filters have NO effect — ENT.compute reads STATE.month directly.
   const ent = ENT.compute(STATE.month);   // null when STATE.month === 'all'
 
+  const plan = ENT.plan();
   if (entEl)  entEl.textContent  = ent ? fmt.num(ent.target) : '—';
   if (entSub) {
     entSub.textContent = ent
-      ? `${ENT.RATE} × ${ENT.HEADCOUNT} hc × ${ent.bizDays} days`
-      : 'Select a single month';
+      ? `${plan.rate} × ${plan.hc} hc × ${ent.bizDays} days`
+      : (plan ? 'Select a single month' : 'No enterprise plan for this function');
     entSub.className = 'kpi-sub';
+  }
+
+  // PrePay drill-down: headline shows PrePay Regular; branches expand on demand
+  const drillBtn  = document.getElementById('kpi-ent-drill');
+  const drillWrap = document.getElementById('kpi-ent-branches');
+  if (drillBtn && drillWrap) {
+    if (CUR_FN === 'prepay' && plan) {
+      drillBtn.classList.remove('is-hidden');
+      const rows = ENT.PREPAY_BRANCHES.map(b => {
+        const t = ent ? Math.round(b.rate * b.hc * ent.bizDays * 100) / 100 : null;
+        return `<div class="kpi-ent-branch">
+          <span class="kpi-ent-branch__label">${b.label}</span>
+          <span class="kpi-ent-branch__formula">${b.rate} × ${b.hc} hc</span>
+          <b class="kpi-ent-branch__value">${t == null ? '—' : fmt.num(t)}</b>
+        </div>`;
+      }).join('');
+      drillWrap.innerHTML = rows;
+    } else {
+      drillBtn.classList.add('is-hidden');
+      drillWrap.classList.add('is-hidden');
+      drillBtn.textContent = 'PrePay branches ▸';
+    }
   }
 
   if (entVEl) {
@@ -840,6 +887,18 @@ function updatePeriodBadge() {
     el.textContent = `${monText} · ${mgrText}`;
   });
 }
+
+/* ── PrePay branch drill-down toggle (LP Enterprise Target card) ── */
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = document.getElementById('kpi-ent-drill');
+  const wrap = document.getElementById('kpi-ent-branches');
+  if (btn && wrap) {
+    btn.addEventListener('click', () => {
+      const open = wrap.classList.toggle('is-hidden');
+      btn.textContent = open ? 'PrePay branches ▸' : 'PrePay branches ▾';
+    });
+  }
+});
 
 /* ── Month pills ────────────────────────────────────────────── */
 function buildMonthPills() {
@@ -2230,17 +2289,26 @@ const ORBIT_TT = (() => {
   function dynamicHTML(key) {
     if (key === 'ent') {
       const res = ENT.compute(STATE.month);
+      const p   = ENT.plan();
+      if (!p) {
+        return `<div class="orbit-tooltip__title">Enterprise Target</div>
+          <div class="orbit-tooltip__body">No enterprise plan is defined for this function.</div>`;
+      }
+      const branches = CUR_FN === 'prepay'
+        ? `<div class="orbit-tooltip__row"><span>Headline</span><b>PrePay Regular</b></div>`
+        : '';
       if (!res) {
         return `<div class="orbit-tooltip__title">Enterprise Target</div>
           <div class="orbit-tooltip__body">Select a single month in the Timeline to compute the enterprise target.<br><br>
-          Formula: ${ENT.RATE} × ${ENT.HEADCOUNT} headcount × business days.</div>`;
+          Formula: ${p.rate} × ${p.hc} headcount × business days.${branches}</div>`;
       }
       return `<div class="orbit-tooltip__title">Enterprise Target</div>
-        <div class="orbit-tooltip__row"><span>Daily Target / Associate</span><b>${ENT.RATE}</b></div>
-        <div class="orbit-tooltip__row"><span>Billable Headcount</span><b>${ENT.HEADCOUNT}</b></div>
+        <div class="orbit-tooltip__row"><span>Daily Target / Associate</span><b>${p.rate}</b></div>
+        <div class="orbit-tooltip__row"><span>Billable Headcount</span><b>${p.hc}</b></div>
+        ${branches}
         <div class="orbit-tooltip__row"><span>Business Days (${STATE.month})</span><b>${res.bizDays}</b></div>
         <div class="orbit-tooltip__formula">
-          ${ENT.RATE} × ${ENT.HEADCOUNT} × ${res.bizDays}
+          ${p.rate} × ${p.hc} × ${res.bizDays}
           <strong>Enterprise Target: ${fmt.num(res.target)}</strong>
         </div>`;
     }

@@ -1800,6 +1800,23 @@ img,svg { display: block; max-width: 100%; }
 }
 #tgt-bulk.is-hidden, #tgt-apply-all.is-hidden, #tgt-save.is-hidden { display: none; }
 .tgt-row--unset td { color: var(--text-dim); }
+
+/* PrePay branch drill-down on the Enterprise Target KPI card */
+.kpi-ent-drill {
+  margin-top: 8px; padding: 0; border: none; background: none; cursor: pointer;
+  font: 600 10.5px/1 var(--font-ui,'Inter',sans-serif);
+  color: var(--purple-primary); text-decoration: underline; text-underline-offset: 2px;
+}
+.kpi-ent-drill.is-hidden { display: none; }
+.kpi-ent-branches { margin-top: 8px; border-top: 1px dashed var(--turquoise-pale); padding-top: 6px; }
+.kpi-ent-branches.is-hidden { display: none; }
+.kpi-ent-branch {
+  display: flex; align-items: baseline; gap: 8px;
+  font: 500 10.5px/1.6 var(--font-ui,'Inter',sans-serif); color: var(--text-muted);
+}
+.kpi-ent-branch__label { flex: 1 1 auto; }
+.kpi-ent-branch__formula { color: var(--text-dim); }
+.kpi-ent-branch__value { color: var(--purple-dark); min-width: 52px; text-align: right; }
 .tgt-status--ok  { color: var(--green-pass, #1f9d55); }
 .tgt-status--err { color: var(--red-fail); }
 
