@@ -1,5 +1,5 @@
 ﻿// ORBIT Leadership roster - generated file
-// Generated: 2026-12-11 06:27
+// Generated: 2026-12-14 09:33
 // Source: ORBIT_Leadership.xlsx (single source of truth for authorization)
 // DOMAIN is the unique security key - do not edit by hand
 const D_LEADERSHIP=[
